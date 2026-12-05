@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::{ResolvedSecrets, SecretsInput, SecretsPresence};
+use crate::model::{AiKeyName, AiKeyPresence, ResolvedSecrets, SecretsInput, SecretsPresence};
 
 pub const SERVICE: &str = "NatiDB";
 
@@ -203,6 +203,46 @@ impl SecretStore {
             password: merge(&input.password, stored.password),
             ssh_password: merge(&input.ssh_password, stored.ssh_password),
             ssh_key_passphrase: merge(&input.ssh_key_passphrase, stored.ssh_key_passphrase),
+        })
+    }
+
+    /// Keychain account of an AI key: `ai:<keyName>`.
+    pub fn ai_account(name: AiKeyName) -> String {
+        let n = match name {
+            AiKeyName::Anthropic => "anthropic",
+            AiKeyName::Openai => "openai",
+            AiKeyName::Xai => "xai",
+            AiKeyName::Compatible => "compatible",
+            AiKeyName::Groq => "groq",
+        };
+        format!("ai:{n}")
+    }
+
+    /// The stored AI key, if any. Only the AI module reads values; the UI never sees them.
+    pub fn ai_key(&self, name: AiKeyName) -> CoreResult<Option<String>> {
+        Ok(self
+            .backend
+            .get(&Self::ai_account(name))?
+            .filter(|v| !v.trim().is_empty()))
+    }
+
+    /// None or a blank value deletes the key, anything else replaces it.
+    pub fn ai_apply(&self, name: AiKeyName, value: Option<&str>) -> CoreResult<()> {
+        let account = Self::ai_account(name);
+        match value.map(str::trim).filter(|v| !v.is_empty()) {
+            Some(v) => self.backend.set(&account, v),
+            None => self.backend.delete(&account),
+        }
+    }
+
+    pub fn ai_presence(&self) -> CoreResult<AiKeyPresence> {
+        let has = |n| self.ai_key(n).map(|k| k.is_some());
+        Ok(AiKeyPresence {
+            anthropic: has(AiKeyName::Anthropic)?,
+            openai: has(AiKeyName::Openai)?,
+            xai: has(AiKeyName::Xai)?,
+            compatible: has(AiKeyName::Compatible)?,
+            groq: has(AiKeyName::Groq)?,
         })
     }
 

@@ -3,6 +3,7 @@
 //! `Core` is the single object the command layer holds. Each area adds its commands as
 //! `impl Core` blocks inside its own module, so units never touch each other's files.
 
+pub mod ai;
 pub mod error;
 pub mod files;
 pub mod history;
@@ -29,6 +30,7 @@ pub struct Core {
     pub files: files::FileService,
     pub themes: themes::ThemeService,
     pub history: history::HistoryService,
+    pub ai: ai::AiService,
 }
 
 impl Core {
@@ -40,6 +42,7 @@ impl Core {
             files: files::FileService::new(&paths),
             themes: themes::ThemeService::new(&paths),
             history: history::HistoryService::new(&paths),
+            ai: ai::AiService::default(),
             paths,
         }
     }

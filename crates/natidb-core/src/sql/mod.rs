@@ -7,7 +7,8 @@
 mod context;
 mod driver;
 pub mod edit;
-mod guard;
+pub(crate) mod guard;
+mod meta_rows;
 mod mysql;
 mod postgres;
 pub mod split;

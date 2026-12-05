@@ -27,6 +27,9 @@ pub enum CoreError {
     /// A write was refused because the connection is read-only.
     #[error("read-only connection: {0}")]
     ReadOnly(String),
+    /// The request was cancelled by the user (AI assistant).
+    #[error("cancelled")]
+    Cancelled,
     #[error("{0}")]
     Other(String),
 }
@@ -45,6 +48,7 @@ impl CoreError {
             CoreError::HostKeyChanged(_) => "host_key_changed",
             CoreError::Database(_) => "database",
             CoreError::ReadOnly(_) => "read_only",
+            CoreError::Cancelled => "cancelled",
             CoreError::Other(_) => "other",
         }
     }

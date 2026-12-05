@@ -4,7 +4,7 @@ mod commands;
 #[cfg(desktop)]
 mod menu;
 
-use commands::{connections, files, history, meta, query, redis, themes};
+use commands::{ai, connections, files, history, meta, query, redis, themes};
 use natidb_core::{AppPaths, Core};
 use tauri::Manager;
 
@@ -86,6 +86,13 @@ pub fn run() {
             themes::themes_dir,
             history::history_list,
             history::history_add,
+            ai::ai_key_presence,
+            ai::ai_set_key,
+            ai::ai_list_models,
+            ai::ai_test,
+            ai::ai_generate,
+            ai::ai_cancel,
+            ai::ai_transcribe,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NatiDB");

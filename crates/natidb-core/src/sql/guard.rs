@@ -238,7 +238,7 @@ fn has_pair(t: &[Tok], a: &str, b: &str) -> bool {
 
 /// True when the tokens contain a write. REPLACE and TRUNCATE are also function names, so they
 /// only count as statements (REPLACE INTO, TRUNCATE TABLE), never as a call followed by "(".
-fn has_dml(t: &[Tok]) -> bool {
+pub(crate) fn has_dml(t: &[Tok]) -> bool {
     t.iter().enumerate().any(|(i, x)| match x {
         Tok::Word(w) => match w.as_str() {
             "INSERT" | "UPDATE" | "DELETE" | "MERGE" => true,
@@ -250,7 +250,7 @@ fn has_dml(t: &[Tok]) -> bool {
 }
 
 /// True when the statement is a SELECT-like query that cannot write (WITH needs the DML check).
-fn pure_query(t: &[Tok]) -> bool {
+pub(crate) fn pure_query(t: &[Tok]) -> bool {
     let mut i = 0;
     while matches!(t.get(i), Some(Tok::Punct('('))) {
         i += 1;
@@ -260,6 +260,17 @@ fn pure_query(t: &[Tok]) -> bool {
         Some("WITH") => !has_dml(t) && !has(t, "INTO"),
         _ => false,
     }
+}
+
+/// The statement an EXPLAIN wraps: the tokens from the first statement keyword on.
+pub(crate) fn explain_target(toks: &[Tok]) -> Option<&[Tok]> {
+    const STARTERS: &[&str] = &[
+        "SELECT", "WITH", "VALUES", "TABLE", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE",
+        "CREATE", "DROP", "ALTER", "TRUNCATE", "CALL", "EXECUTE",
+    ];
+    toks.iter()
+        .position(|t| matches!(t, Tok::Word(w) if STARTERS.contains(&w.as_str())))
+        .map(|p| &toks[p..])
 }
 
 /// Whether a read-only connection may send this statement.
@@ -279,19 +290,15 @@ pub(crate) fn read_only_allows(toks: &[Tok]) -> bool {
         "SELECT" | "VALUES" | "TABLE" | "WITH" => pure_query(toks),
         "SHOW" | "DESCRIBE" | "DESC" | "USE" | "COMMIT" | "ROLLBACK" | "END" | "ABORT" => true,
         "EXPLAIN" => {
-            if !has_any(toks, &["ANALYZE", "ANALYSE"]) {
+            // A quoted option name ("analyze") counts like the bare word.
+            if !toks.iter().any(
+                |x| matches!(x, Tok::Word(v) | Tok::Ident(v) if v == "ANALYZE" || v == "ANALYSE"),
+            ) {
                 return true;
             }
             // EXPLAIN ANALYZE runs the statement: only when it is a plain query.
-            const STARTERS: &[&str] = &[
-                "SELECT", "WITH", "VALUES", "TABLE", "INSERT", "UPDATE", "DELETE", "MERGE",
-                "REPLACE", "CREATE", "DROP", "ALTER", "TRUNCATE", "CALL", "EXECUTE",
-            ];
-            match toks
-                .iter()
-                .position(|t| matches!(t, Tok::Word(w) if STARTERS.contains(&w.as_str())))
-            {
-                Some(p) => pure_query(&toks[p..]),
+            match explain_target(toks) {
+                Some(inner) => pure_query(inner),
                 None => false,
             }
         }
@@ -532,6 +539,17 @@ mod tests {
         assert!(!ro("SELECT 'unterminated", Dialect::Postgres));
         // An unterminated comment is refused rather than guessed.
         assert!(!ro("SELECT 1 /* open", Dialect::Mysql));
+    }
+
+    #[test]
+    fn quoted_explain_options_do_not_hide_analyze() {
+        for sql in [
+            "EXPLAIN (\"analyze\") DELETE FROM users",
+            "EXPLAIN (\"analyse\", format json) UPDATE t SET a = 1",
+        ] {
+            assert!(!ro(sql, Dialect::Postgres), "{sql}");
+        }
+        assert!(ro("EXPLAIN (\"analyze\") SELECT 1", Dialect::Postgres));
     }
 
     #[test]
