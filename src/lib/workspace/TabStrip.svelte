@@ -12,6 +12,10 @@
     return sessions.connectionById(connectionId)?.color ?? undefined;
   }
 
+  function connectionName(connectionId: string | null): string | undefined {
+    return sessions.connectionById(connectionId)?.name;
+  }
+
   function drop(to: number) {
     if (dragFrom !== null) workspace.reorder(dragFrom, to);
     dragFrom = dragOver = null;
@@ -63,6 +67,9 @@
       ondragend={() => (dragFrom = dragOver = null)}
     >
       <span class="kind">{tab.kind === "table" ? "▦" : tab.kind === "redis" ? "◆" : ""}</span>
+      {#if tab.kind === "sql" && connectionName(tab.connectionId)}
+        <span class="conn" data-testid="tab-connection" style:color={colorOf(tab.connectionId)}>{connectionName(tab.connectionId)}</span>
+      {/if}
       <span class="title">{tab.title}</span>
       {#if tab.saveError}
         <span class="dirty err" title={tab.saveError} aria-label="Save failed"></span>
@@ -135,6 +142,14 @@
   }
   .kind:empty {
     display: none;
+  }
+  .conn {
+    flex: none;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    font-weight: 600;
   }
   .title {
     overflow: hidden;

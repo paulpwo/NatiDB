@@ -26,6 +26,21 @@ fn folder_names_are_filesystem_safe() {
 }
 
 #[tokio::test]
+async fn script_numbers_are_unique_across_connection_folders() {
+    let (_t, core) = core();
+    let a = core.new_script(None).await.unwrap();
+    assert_eq!(a.name, "Script-1.sql");
+    // A script bound to a connection lives in another folder but must not reuse "Script-1".
+    let b = core
+        .new_script_in(Some("11111111-1111-4111-8111-111111111111".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(b.name, "Script-2.sql");
+    let c = core.new_script(None).await.unwrap();
+    assert_eq!(c.name, "Script-3.sql");
+}
+
+#[tokio::test]
 async fn new_script_uses_next_free_number_in_unbound_folder() {
     let (_t, core) = core();
     let a = core.new_script(None).await.unwrap();
@@ -207,6 +222,7 @@ async fn workspace_round_trips_and_defaults_when_missing_or_corrupt() {
                 cursor: Some(12),
                 scroll_top: Some(340),
                 object: None,
+                database: Some("shop".into()),
             },
             TabState {
                 id: "t2".into(),
@@ -220,6 +236,7 @@ async fn workspace_round_trips_and_defaults_when_missing_or_corrupt() {
                     schema: Some("public".into()),
                     name: "users".into(),
                 }),
+                database: None,
             },
         ],
         active_tab: Some("t2".into()),
@@ -257,4 +274,49 @@ async fn export_handle_writes_the_exact_content() {
         core.export_begin_at("rel.csv").await.unwrap_err().code(),
         "invalid"
     );
+}
+
+#[tokio::test]
+async fn script_context_persists_in_the_recent_list() {
+    let (_t, core) = core();
+    let a = core
+        .new_script_in(Some("c1".into()), Some("shop".into()))
+        .await
+        .unwrap();
+    assert_eq!(a.database.as_deref(), Some("shop"));
+    let b = core.new_script(Some("c1".into())).await.unwrap();
+    assert_eq!(b.database, None);
+
+    let moved = core
+        .set_script_context(&b.path, Some("c2".into()), Some("sales".into()))
+        .await
+        .unwrap();
+    assert_eq!(moved.connection_id.as_deref(), Some("c2"));
+    // A plain write keeps the binding.
+    core.write_script(&b.path, "select 1").await.unwrap();
+    let recent = core.list_recent_scripts(10).await.unwrap();
+    let got = recent.iter().find(|f| f.path == b.path).unwrap();
+    assert_eq!(got.connection_id.as_deref(), Some("c2"));
+    assert_eq!(got.database.as_deref(), Some("sales"));
+    // Rename keeps it too.
+    let renamed = core.rename_script(&b.path, "Renamed").await.unwrap();
+    assert_eq!(renamed.database.as_deref(), Some("sales"));
+    // Clearing the database is possible.
+    let cleared = core
+        .set_script_context(&renamed.path, Some("c2".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(cleared.database, None);
+}
+
+#[tokio::test]
+async fn recent_index_without_database_still_loads() {
+    let (t, core) = core();
+    let a = core.new_script(Some("c1".into())).await.unwrap();
+    let recent_file = t.path().join("data").join("recent.json");
+    let json = std::fs::read_to_string(&recent_file).unwrap();
+    assert!(!json.contains("database"));
+    let list = core.list_recent_scripts(10).await.unwrap();
+    assert_eq!(list[0].path, a.path);
+    assert_eq!(list[0].database, None);
 }

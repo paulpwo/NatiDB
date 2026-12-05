@@ -3,8 +3,12 @@ import type { ExportHandle, ScriptFile, WorkspaceState } from "./types";
 
 export const listRecentScripts = (limit: number) => call<ScriptFile[]>("list_recent_scripts", { limit });
 
-export const newScript = (connectionId: string | null = null) =>
-  call<ScriptFile>("new_script", { connectionId });
+export const newScript = (connectionId: string | null = null, database?: string) =>
+  call<ScriptFile>("new_script", database ? { connectionId, database } : { connectionId });
+
+/** Remembers the connection and database (or schema) a script runs against. */
+export const setScriptContext = (path: string, connectionId: string | null, database: string | null) =>
+  call<ScriptFile>("set_script_context", { path, connectionId, database });
 
 export const readScript = (path: string) => call<string>("read_script", { path });
 

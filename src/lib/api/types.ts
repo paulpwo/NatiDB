@@ -255,6 +255,8 @@ export interface ScriptFile {
   path: string;
   name: string;
   connectionId: string | null;
+  /** Database (MySQL/MariaDB) or schema (Postgres) the script runs in. */
+  database?: string;
   modifiedAt: string;
 }
 
@@ -266,6 +268,8 @@ export interface TabState {
   cursor: number | null;
   scrollTop: number | null;
   object: DbObjectRef | null;
+  /** Database or schema of a "sql" tab; absent in workspaces saved before it existed. */
+  database?: string;
 }
 
 export interface WorkspaceState {

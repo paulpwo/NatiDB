@@ -12,13 +12,15 @@ pub async fn execute(
     sql: String,
     page_size: u32,
     continue_on_error: Option<bool>,
+    database: Option<String>,
 ) -> Result<Vec<StatementResult>, AppError> {
     let results = core
-        .execute(
+        .execute_in(
             &session_id,
             &sql,
             page_size,
             continue_on_error.unwrap_or(false),
+            database,
         )
         .await
         .map_err(app_error)?;

@@ -349,6 +349,13 @@ pub(crate) enum TxEffect {
     None,
 }
 
+/// First keyword of a statement, upper-cased, read with the lexer so leading comments are
+/// skipped; None when it starts with something else (a quoted identifier, a parenthesis).
+pub(crate) fn first_word(statement: &str, dialect: Dialect) -> Option<String> {
+    let toks = lex(statement, dialect).toks;
+    word(&toks, 0).map(str::to_string)
+}
+
 pub(crate) fn tx_effect(statement: &str, dialect: Dialect) -> TxEffect {
     let toks = lex(statement, dialect).toks;
     match word(&toks, 0) {

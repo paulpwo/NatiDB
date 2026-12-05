@@ -1,6 +1,9 @@
 <script lang="ts">
   /* One script tab: toolbar, editor, resizable split and results. */
+  import EngineIcon from "../connections/EngineIcon.svelte";
   import { loadCompletionSchema, toSqlSchema } from "../editor/completion";
+  import { Select } from "../ui";
+  import { listContextDatabases, supportsDatabases } from "./contextDatabases";
   import { onMount } from "svelte";
   import type SqlEditor from "../editor/SqlEditor.svelte";
   import ResultsPane from "../grid/ResultsPane.svelte";
@@ -26,15 +29,59 @@
   const engine = $derived(connection?.engine ?? null);
   const sessionId = $derived(sessions.sessionFor(tab.connectionId)?.sessionId ?? null);
   const sqlConnections = $derived(sessions.connections.filter((c) => c.engine !== "redis"));
+  const database = $derived(workspace.databaseOf(tab));
+  const showDatabase = $derived(supportsDatabases(engine ?? undefined));
+  const connectionOptions = $derived([
+    { value: "", label: "No connection" },
+    ...sqlConnections.map((c) => ({ value: c.id, label: c.name })),
+  ]);
+  let databases = $state.raw<string[]>([]);
+  // The database picker lists what the server has; the stored one is always offered, even
+  // before the list arrives or when the server no longer reports it.
+  const databaseOptions = $derived.by(() => {
+    const names = database && !databases.includes(database) ? [database, ...databases] : databases;
+    return [{ value: "", label: engine === "postgres" ? "Default schema" : "No database" }, ...names.map((n) => ({ value: n, label: n }))];
+  });
+
+  $effect(() => {
+    const c = connection;
+    const id = sessionId;
+    databases = [];
+    if (!c || !id || !supportsDatabases(c.engine)) return;
+    let stale = false;
+    listContextDatabases(c, id)
+      .then((names) => {
+        if (!stale) databases = names;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
+
+  // DBeaver-style auto-connect: the visible script opens its connection, so autocomplete and the
+  // database picker work before the first run. One attempt per connection while the tab is bound to
+  // it; a failure is shown on the toolbar instead of retrying in a loop.
+  let autoConnectTried: string | null = null;
+  $effect(() => {
+    const id = tab.connectionId;
+    if (!id || workspace.activeId !== tab.id || sessionId || id in sessions.connecting) return;
+    if (autoConnectTried === id) return;
+    autoConnectTried = id;
+    sessions.ensureSession(id).catch((e: unknown) => {
+      schemaError = (e as { message?: string }).message ?? String(e);
+    });
+  });
 
   // Autocomplete schema follows the open session of the tab's connection.
   $effect(() => {
     const id = sessionId;
+    const db = database;
     schema = null;
     schemaError = null;
     if (!id) return;
     let stale = false;
-    loadCompletionSchema(id)
+    loadCompletionSchema(id, false, db ?? null)
       .then((s) => {
         if (!stale) schema = toSqlSchema(s);
       })
@@ -49,14 +96,14 @@
   async function refreshSchema() {
     if (!sessionId) return;
     try {
-      schema = toSqlSchema(await loadCompletionSchema(sessionId, true));
+      schema = toSqlSchema(await loadCompletionSchema(sessionId, true, database ?? null));
       schemaError = null;
     } catch (e) {
       schemaError = (e as { message?: string }).message ?? String(e);
     }
   }
 
-  const run = (sql: string) => void runner.run(tab.connectionId, sql);
+  const run = (sql: string) => void runner.run(tab.connectionId, sql, database);
 
   // The native menu (Run Statement / Run Script) reaches this tab's editor through the bridge.
   $effect(() =>
@@ -95,19 +142,26 @@
 
 <div class="sqltab">
   <header class="toolbar">
-    <label class="conn">
-      <span class="dot" style:background={connection?.color ?? "var(--border)"}></span>
-      <select
-        aria-label="Connection"
+    <div class="conn" aria-label="Connection">
+      <span class="dot" data-testid="connection-dot" style:background={connection?.color ?? "var(--border)"}></span>
+      {#if connection}<span class="engine"><EngineIcon engine={connection.engine} size={14} /></span>{/if}
+      <Select
+        id="conn-{tab.id}"
         value={tab.connectionId ?? ""}
-        onchange={(e) => workspace.setConnection(tab.id, e.currentTarget.value || null)}
-      >
-        <option value="">No connection</option>
-        {#each sqlConnections as c (c.id)}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </label>
+        options={connectionOptions}
+        onchange={(v) => workspace.setConnection(tab.id, v || null)}
+      />
+    </div>
+    {#if showDatabase}
+      <div class="dbpick" aria-label={engine === "postgres" ? "Schema" : "Database"}>
+        <Select
+          id="db-{tab.id}"
+          value={database ?? ""}
+          options={databaseOptions}
+          onchange={(v) => workspace.setDatabase(tab.id, v || undefined)}
+        />
+      </div>
+    {/if}
     <button class="btn primary" disabled={runner.running} onclick={() => run(editor?.currentStatementText() ?? "")} title="Run statement (Cmd/Ctrl+Enter)">
       Run
     </button>
@@ -189,13 +243,17 @@
     height: 9px;
     border-radius: 50%;
   }
-  select {
-    height: 26px;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+  .engine {
+    display: inline-flex;
+  }
+  .conn :global(.field),
+  .dbpick :global(.field) {
     max-width: 220px;
+  }
+  .conn :global(select),
+  .dbpick :global(select) {
+    height: 26px;
+    font-size: 12px;
   }
   .btn {
     height: 26px;

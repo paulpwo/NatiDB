@@ -16,8 +16,22 @@ pub async fn list_recent_scripts(
 pub async fn new_script(
     core: State<'_, Core>,
     connection_id: Option<String>,
+    database: Option<String>,
 ) -> Result<ScriptFile, AppError> {
-    Ok(core.new_script(connection_id).await?)
+    Ok(core.new_script_in(connection_id, database).await?)
+}
+
+/// Remembers the connection and database (or schema) a script runs against.
+#[tauri::command]
+pub async fn set_script_context(
+    core: State<'_, Core>,
+    path: String,
+    connection_id: Option<String>,
+    database: Option<String>,
+) -> Result<ScriptFile, AppError> {
+    Ok(core
+        .set_script_context(&path, connection_id, database)
+        .await?)
 }
 
 #[tauri::command]

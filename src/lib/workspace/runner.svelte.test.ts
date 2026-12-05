@@ -31,6 +31,19 @@ beforeEach(() => {
   api.closeQuery.mockReset().mockResolvedValue(undefined);
 });
 
+describe("QueryRunner database context", () => {
+  it("passes the script's database to execute and reuses it on rerun", async () => {
+    api.execute.mockResolvedValue(affected("select 1"));
+    const r = new QueryRunner();
+    await r.run("c1-ctx", "select 1", "shop");
+    expect(api.execute).toHaveBeenLastCalledWith("s-c1-ctx", "select 1", expect.any(Number), false, "shop");
+    await r.rerun();
+    expect(api.execute).toHaveBeenLastCalledWith("s-c1-ctx", "select 1", expect.any(Number), false, "shop");
+    await r.run("c1-ctx", "select 2");
+    expect(api.execute).toHaveBeenLastCalledWith("s-c1-ctx", "select 2", expect.any(Number), false);
+  });
+});
+
 describe("QueryRunner execution queue", () => {
   it("runs one batch at a time per connection and starts the next when the first ends", async () => {
     const c1 = "c1-1";

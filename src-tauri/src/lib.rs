@@ -70,6 +70,7 @@ pub fn run() {
             redis::redis_command,
             files::list_recent_scripts,
             files::new_script,
+            files::set_script_context,
             files::read_script,
             files::write_script,
             files::rename_script,

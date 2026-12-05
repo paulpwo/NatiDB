@@ -1,23 +1,35 @@
-/* Autocomplete schema: fetched once per session, cached, refreshable. */
+/* Autocomplete schema: fetched once per session and database, cached, refreshable. */
 import { completionSchema } from "../api/meta";
 import type { CompletionSchema } from "../api/types";
 
 const cache = new Map<string, Promise<CompletionSchema>>();
 
-/** Cached per session; a failed fetch is not cached so the next call retries. */
-export function loadCompletionSchema(sessionId: string, refresh = false): Promise<CompletionSchema> {
-  const hit = cache.get(sessionId);
+const keyOf = (sessionId: string, database: string | null) => `${sessionId}\u0000${database ?? ""}`;
+
+/**
+ * Cached per session and database (two scripts on one connection may use different databases);
+ * a failed fetch is not cached so the next call retries.
+ */
+export function loadCompletionSchema(
+  sessionId: string,
+  refresh = false,
+  database: string | null = null,
+): Promise<CompletionSchema> {
+  const key = keyOf(sessionId, database);
+  const hit = cache.get(key);
   if (hit && !refresh) return hit;
-  const pending = completionSchema(sessionId, null);
-  cache.set(sessionId, pending);
+  const pending = completionSchema(sessionId, database);
+  cache.set(key, pending);
   pending.catch(() => {
-    if (cache.get(sessionId) === pending) cache.delete(sessionId);
+    if (cache.get(key) === pending) cache.delete(key);
   });
   return pending;
 }
 
+/** Drops every cached database of a session (it was disconnected or its schema changed). */
 export function forgetCompletionSchema(sessionId: string): void {
-  cache.delete(sessionId);
+  const prefix = `${sessionId}\u0000`;
+  for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
 }
 
 /** Shape CodeMirror's SQL language expects: table name to columns, also as "schema.table". */

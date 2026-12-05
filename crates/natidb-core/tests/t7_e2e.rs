@@ -519,6 +519,7 @@ async fn scripts_and_workspace_round_trip() {
             cursor: Some(7),
             scroll_top: Some(120),
             object: None,
+            database: None,
         }],
         active_tab: Some("tab-1".into()),
         sidebar_width: 312,

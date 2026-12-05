@@ -73,9 +73,9 @@ struct CompletionSchema { tables: Vec<CompletionTable> }  struct CompletionTable
 struct RedisKey { key: String, kind: String, ttl: i64 }
 struct RedisScan { cursor: String, keys: Vec<RedisKey> }
 enum RedisValue { String{value}, Hash{entries: Vec<(String,String)>}, List{items}, Set{members}, ZSet{members: Vec<(String,f64)>}, Stream{entries: Vec<StreamEntry>}, None }  // tag = "kind"; collections capped at 1000 items with "total"
-struct ScriptFile { path: String, name: String, connection_id: Option<String>, modified_at: String }
+struct ScriptFile { path: String, name: String, connection_id: Option<String>, database: Option<String> /* omitted when unset */, modified_at: String }
 struct WorkspaceState { tabs: Vec<TabState>, active_tab: Option<String>, sidebar_width: u32, theme: String }
-struct TabState { id: String, kind: String /* "sql" | "table" | "redis" */, path: Option<String>, connection_id: Option<String>, cursor: Option<u32>, scroll_top: Option<u32>, object: Option<DbObjectRef> }
+struct TabState { id: String, kind: String /* "sql" | "table" | "redis" */, path: Option<String>, connection_id: Option<String>, cursor: Option<u32>, scroll_top: Option<u32>, object: Option<DbObjectRef>, database: Option<String> /* sql tabs: database/schema; omitted when unset, old files load */ }
 struct ThemeDef { id: String, name: String, kind: String /* "dark" | "light" */, colors: BTreeMap<String,String> }
 struct HistoryEntry { id: String, connection_id: String, sql: String, executed_at: String, elapsed_ms: u64, ok: bool, rows: Option<u64> }
 struct AppError { code: String, message: String }   // every command returns Result<T, AppError>
@@ -93,7 +93,7 @@ struct AppError { code: String, message: String }   // every command returns Res
 | | connect | (id) -> SessionInfo |
 | | disconnect | (session_id) -> () |
 | | list_sessions | () -> Vec<SessionInfo> |
-| query (T3) | execute | (session_id, sql, page_size: u32) -> Vec<StatementResult> (splits script into statements; stops at first Error unless continue_on_error) |
+| query (T3) | execute | (session_id, sql, page_size: u32, continue_on_error?, database?: String) -> Vec<StatementResult> (splits script into statements; stops at first Error unless continue_on_error; see Script context) |
 | | fetch_page | (query_id, page_size) -> Page |
 | | close_query | (query_id) -> () |
 | | apply_table_edits | (session_id, object: DbObjectRef, edits: TableEdits) -> ApplyResult (S11 inline editing: parameterized UPDATE/INSERT/DELETE in one transaction on the session pool; refuses read-only connections and tables without a primary key with `invalid`; every UPDATE/DELETE must hit exactly one row; the first failing statement rolls everything back and comes back as `ApplyResult { ok: false, failure: { index, statement, message } }`) |
@@ -101,12 +101,13 @@ struct AppError { code: String, message: String }   // every command returns Res
 | | cancel | (session_id) -> () (cancels the running statement: KILL QUERY / pg_cancel_backend / sqlite interrupt) |
 | meta (T3) | list_objects | (session_id, parent: Option<DbObjectRef>, kind_filter: Option<ObjectKind>) -> Vec<DbObject> (lazy: databases/schemas at root, then tables/views...) |
 | | describe_table | (session_id, object: DbObjectRef) -> TableInfo |
-| | completion_schema | (session_id, database: Option<String>) -> CompletionSchema |
+| | completion_schema | (session_id, database: Option<String>) -> CompletionSchema (MySQL: that database; Postgres: `database` is a schema, included next to `current_schemas(false)`) |
 | redis (T4) | redis_scan | (session_id, pattern, cursor, count) -> RedisScan |
 | | redis_get | (session_id, key) -> RedisValue |
 | | redis_command | (session_id, line) -> serde_json::Value (RESP reply as JSON) |
 | files (T6) | list_recent_scripts | (limit) -> Vec<ScriptFile> |
-| | new_script | (connection_id: Option<String>) -> ScriptFile (scripts_dir/<conn-name>/Script-N.sql) |
+| | new_script | (connection_id: Option<String>, database?: String) -> ScriptFile (scripts_dir/<conn-name>/Script-N.sql, bound to the connection and database) |
+| | set_script_context | (path, connection_id: Option<String>, database: Option<String>) -> ScriptFile (stores the binding in the recent list; a plain `write_script` keeps it) |
 | | read_script | (path) -> String |
 | | write_script | (path, content) -> ScriptFile (atomic write) |
 | | rename_script / delete_script | (path, new_name) / (path) |
@@ -201,3 +202,15 @@ No double handling: in the desktop shell (`window.__TAURI_INTERNALS__` present) 
 External links use `tauri-plugin-opener`. The capability `opener:allow-open-url` is scoped to `https://github.com/paulpwo/NatiDB` and `https://github.com/paulpwo/NatiDB/**`, and `openExternal` also refuses any other URL on the frontend.
 
 Settings wiring: `applySettings()` runs once at startup (before the first paint), the autosave delay is `settings.values.autosaveMs` read when a save is scheduled, and the results toolbar and table viewer read `settings.values.fetchSize` reactively (a change in the settings screen reloads the open table window with the new page size and sets the page size of open SQL results).
+
+## Script context (connection + database per script)
+
+Each script remembers the connection and database (MySQL/MariaDB) or schema (Postgres) it runs against, like DBeaver's "connection | database" toolbar.
+
+- Binding: the recent list record (`recent.json`) and the workspace tab (`TabState.database`) carry an optional `database`; both stay loadable without it. `set_script_context` rewrites the record when the user picks another connection or database; `new_script` accepts it for scripts created from a database, schema or table node. Without a stored value the script uses the connection's configured database (MySQL family), else none.
+- `execute(..., database?)`: all scripts of a session share ONE editor connection, so the core compares the script's `database` with the context it last set on that connection (kept in the editor task, reset when the connection is reopened) and, when they differ, issues `USE \`db\`` (MySQL/MariaDB) or `SET search_path TO "schema", public` (Postgres; plain `"public"` for public), quoting the identifier and doubling embedded quote characters, then remembers it so the next run skips it. SQLite never gets one. The switch is internal (not user SQL, so the read-only guard does not see it) and does not commit or cancel an open transaction.
+  - Lazy: the switch is sent right before the first statement that needs it, not at the start of the run, so a leading `COMMIT`/`ROLLBACK`/`ABORT` still runs first; it is skipped while an aborted Postgres transaction is open (the statement then fails with its own error).
+  - A script bound to no database does not inherit the previous script's context: Postgres runs `SET search_path TO DEFAULT`; MySQL/MariaDB `USE` the connection's configured database. Limitation: a MySQL connection with no configured database cannot unselect a database (the server has no such statement), so such a script keeps the last database in use.
+  - The remembered context is dropped after a user statement that may move it (first keyword read with the SQL lexer, so leading comments do not hide it: `USE`, `SET`, `RESET`, `DISCARD`, `set_config`), and for the rest of that run the script keeps its own context. A switch made inside a Postgres transaction is forgotten when the transaction ends (ROLLBACK undoes it) and re-sent before the next statement. A failing switch comes back as a single `Error` result carrying the switch statement.
+- Toolbar (`SqlTab.svelte`): a connection picker (color dot, engine icon, name) and, for MySQL/MariaDB/Postgres, a database or schema picker fed by `list_objects` (databases at the root; for Postgres the schemas of the connected database). SQL tab titles show the connection name in its color before the script name.
+- Autocomplete is cached per session and database (`src/lib/editor/completion.ts`) and loaded for the script's database.

@@ -22,6 +22,8 @@ export interface WorkspaceTab {
   title: string;
   /** Connection the tab runs against; null for a script not bound yet. */
   connectionId: string | null;
+  /** Database (MySQL/MariaDB) or schema (Postgres) a script runs in; unset = the connection default. */
+  database?: string;
   /** Script file path for "sql" tabs. */
   path?: string;
   /** Table or view for "table" tabs. */
@@ -52,6 +54,13 @@ function sameObject(a: DbObjectRef | undefined, b: DbObjectRef): boolean {
   return !!a && a.name === b.name && a.schema === b.schema && a.database === b.database;
 }
 
+/** Database a script starts in when none is stored: the connection's configured one (MySQL family). */
+export function defaultDatabase(connectionId: string | null | undefined): string | undefined {
+  const c = sessions.connectionById(connectionId);
+  if (!c || (c.engine !== "mysql" && c.engine !== "mariadb")) return undefined;
+  return c.database || undefined;
+}
+
 export class WorkspaceState {
   tabs = $state<WorkspaceTab[]>([]);
   activeId = $state<string | null>(null);
@@ -64,6 +73,11 @@ export class WorkspaceState {
 
   get active(): WorkspaceTab | undefined {
     return this.tabs.find((t) => t.id === this.activeId);
+  }
+
+  /** Database a tab runs in: its own binding, else the connection's configured database. */
+  databaseOf(tab: WorkspaceTab): string | undefined {
+    return tab.database ?? defaultDatabase(tab.connectionId);
   }
 
   /** Current text of a script tab. */
@@ -91,8 +105,8 @@ export class WorkspaceState {
    * Creates a new .sql script bound to the connection and opens it. Initial content is written to
    * the file and put in the buffer before the tab exists, so the editor mounts showing it.
    */
-  async openNewScript(connectionId: string | null, content = ""): Promise<void> {
-    const file = await files.newScript(connectionId);
+  async openNewScript(connectionId: string | null, content = "", database?: string): Promise<void> {
+    const file = await (database ? files.newScript(connectionId, database) : files.newScript(connectionId));
     let saved = true;
     if (content) {
       try {
@@ -102,7 +116,7 @@ export class WorkspaceState {
         saved = false;
       }
     }
-    const id = this.addSqlTab(file.path, file.connectionId ?? connectionId, content);
+    const id = this.addSqlTab(file.path, file.connectionId ?? connectionId, content, file.database ?? database);
     if (!saved) {
       const tab = this.tabs.find((t) => t.id === id);
       if (tab) this.setContent(id, content);
@@ -110,7 +124,7 @@ export class WorkspaceState {
   }
 
   /** Opens an existing script file (or focuses its tab). */
-  async openScript(path: string, connectionId?: string | null): Promise<void> {
+  async openScript(path: string, connectionId?: string | null, database?: string): Promise<void> {
     const open = this.tabs.find((t) => t.kind === "sql" && t.path === path);
     if (open) {
       this.activate(open.id);
@@ -118,11 +132,14 @@ export class WorkspaceState {
     }
     const text = await files.readScript(path);
     let binding = connectionId;
+    let db = database;
     if (binding === undefined) {
       const recent = await files.listRecentScripts(RECENT_LOOKUP).catch(() => []);
-      binding = recent.find((f) => f.path === path)?.connectionId ?? null;
+      const found = recent.find((f) => f.path === path);
+      binding = found?.connectionId ?? null;
+      db = found?.database;
     }
-    this.addSqlTab(path, binding, text);
+    this.addSqlTab(path, binding, text, db);
   }
 
   /** Opens the data viewer for a table or view. */
@@ -173,12 +190,31 @@ export class WorkspaceState {
     this.schedulePersist();
   }
 
-  /** Binds a script tab to another connection. */
+  /** Binds a script tab to another connection; its database goes back to that connection's default. */
   setConnection(tabId: string, connectionId: string | null): void {
     const tab = this.tabs.find((t) => t.id === tabId);
     if (!tab || tab.connectionId === connectionId) return;
     tab.connectionId = connectionId;
+    tab.database = undefined;
+    this.rememberContext(tab);
     this.schedulePersist();
+  }
+
+  /** Picks the database (or schema) a script tab runs in. */
+  setDatabase(tabId: string, database: string | undefined): void {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab || tab.kind !== "sql" || tab.database === database) return;
+    tab.database = database;
+    this.rememberContext(tab);
+    this.schedulePersist();
+  }
+
+  /** Stores the binding in the recent list, so reopening the script from there restores it. */
+  private rememberContext(tab: WorkspaceTab): void {
+    if (tab.kind !== "sql" || !tab.path) return;
+    files.setScriptContext(tab.path, tab.connectionId, tab.database ?? null).catch((e) => {
+      console.warn("workspace: could not remember the script context", toAppError(e).message);
+    });
   }
 
   updateCursor(tabId: string, cursor: number, scrollTop?: number): void {
@@ -241,12 +277,12 @@ export class WorkspaceState {
     if (this.tabs.length > 0) return;
     // Nothing saved (or every file vanished): most recent script, else an empty unbound one.
     const recent = await files.listRecentScripts(1).catch(() => []);
-    if (recent[0]) await this.openScript(recent[0].path, recent[0].connectionId);
+    if (recent[0]) await this.openScript(recent[0].path, recent[0].connectionId, recent[0].database);
     else await this.openNewScript(null);
   }
 
   private async restoreTab(t: TabState): Promise<WorkspaceTab | null> {
-    const base = { id: t.id, connectionId: t.connectionId, dirty: false };
+    const base = { id: t.id, connectionId: t.connectionId, database: t.database, dirty: false };
     if (t.kind === "sql" && t.path) {
       try {
         this.buffers.set(t.id, await files.readScript(t.path));
@@ -272,10 +308,10 @@ export class WorkspaceState {
     return null;
   }
 
-  private addSqlTab(path: string, connectionId: string | null, text: string): string {
+  private addSqlTab(path: string, connectionId: string | null, text: string, database?: string): string {
     const id = newId();
     this.buffers.set(id, text);
-    this.push({ id, kind: "sql", title: baseName(path), connectionId, path, dirty: false });
+    this.push({ id, kind: "sql", title: baseName(path), connectionId, database, path, dirty: false });
     return id;
   }
 
@@ -310,6 +346,7 @@ export class WorkspaceState {
       cursor: t.cursor ?? null,
       scrollTop: t.scrollTop ?? null,
       object: t.object ?? null,
+      ...(t.database ? { database: t.database } : {}),
     }));
     try {
       await files.saveWorkspace({

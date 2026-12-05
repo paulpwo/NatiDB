@@ -130,9 +130,11 @@ export class NavigatorState {
     }
   }
 
-  async newScript(connectionId: string): Promise<void> {
+  /** New script bound to the connection and, from a database/schema/table node, to that database. */
+  async newScript(connectionId: string, database?: string): Promise<void> {
     try {
-      await workspace.openNewScript(connectionId);
+      if (database) await workspace.openNewScript(connectionId, "", database);
+      else await workspace.openNewScript(connectionId);
     } catch (e) {
       toast.error(errorMessage(e));
     }

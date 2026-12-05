@@ -119,4 +119,9 @@ describe("NavigatorState", () => {
     await nav.newScript("p");
     expect(ws.workspace.openNewScript).toHaveBeenCalledWith("p");
   });
+
+  it("opens a new SQL script bound to the database of the node", async () => {
+    await nav.newScript("p", "shop");
+    expect(ws.workspace.openNewScript).toHaveBeenCalledWith("p", "", "shop");
+  });
 });

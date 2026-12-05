@@ -9,9 +9,22 @@ import type {
   TablePageRequest,
 } from "./types";
 
-/** Runs a script; stops at the first error unless continueOnError is true. */
-export const execute = (sessionId: string, sql: string, pageSize: number, continueOnError = false) =>
-  call<StatementResult[]>("execute", { sessionId, sql, pageSize, continueOnError });
+/**
+ * Runs a script; stops at the first error unless continueOnError is true. `database` is the
+ * MySQL/MariaDB database or Postgres schema to run in (the backend switches the editor
+ * connection when needed; SQLite ignores it).
+ */
+export const execute = (
+  sessionId: string,
+  sql: string,
+  pageSize: number,
+  continueOnError = false,
+  database?: string,
+) =>
+  call<StatementResult[]>(
+    "execute",
+    database ? { sessionId, sql, pageSize, continueOnError, database } : { sessionId, sql, pageSize, continueOnError },
+  );
 
 export const fetchPage = (queryId: string, pageSize: number) =>
   call<Page>("fetch_page", { queryId, pageSize });

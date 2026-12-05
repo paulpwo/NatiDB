@@ -7,6 +7,7 @@ const files = vi.hoisted(() => ({
   writeScript: vi.fn(),
   loadWorkspace: vi.fn(),
   saveWorkspace: vi.fn(),
+  setScriptContext: vi.fn(),
 }));
 vi.mock("../api/files", () => files);
 vi.mock("../api/query", () => ({
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   for (const f of Object.values(files)) f.mockReset();
   files.saveWorkspace.mockResolvedValue(undefined);
+  files.setScriptContext.mockResolvedValue(script(1));
   files.writeScript.mockImplementation((path: string) => Promise.resolve({ ...script(1), path }));
   files.loadWorkspace.mockResolvedValue(saved());
   files.listRecentScripts.mockResolvedValue([]);
@@ -280,5 +282,54 @@ describe("opening tabs", () => {
     expect(ws.tabs.map((t) => t.kind)).toEqual(["table", "table", "redis"]);
     expect(ws.tabs[0].title).toBe("t");
     expect(ws.active?.kind).toBe("redis");
+  });
+});
+
+describe("script context (connection + database)", () => {
+  it("persists the database in workspace.json and the recent list, and restores it", async () => {
+    files.newScript.mockResolvedValue(script(1, "c1"));
+    files.readScript.mockResolvedValue("");
+    const ws = new WorkspaceState();
+    await ws.openNewScript("c1");
+    const id = ws.tabs[0].id;
+    ws.setDatabase(id, "shop");
+    expect(files.setScriptContext).toHaveBeenCalledWith("/s/Script-1.sql", "c1", "shop");
+    await vi.advanceTimersByTimeAsync(400);
+    const state = files.saveWorkspace.mock.calls.at(-1)![0] as Saved;
+    expect(state.tabs[0]).toMatchObject({ connectionId: "c1", database: "shop" });
+
+    files.loadWorkspace.mockResolvedValue(state);
+    const again = new WorkspaceState();
+    await again.restore();
+    expect(again.tabs[0]).toMatchObject({ connectionId: "c1", database: "shop" });
+  });
+
+  it("restores the database when a script is reopened from the recent list", async () => {
+    files.listRecentScripts.mockResolvedValue([{ ...script(4, "c2"), database: "sales" }]);
+    files.readScript.mockResolvedValue("select 1");
+    const ws = new WorkspaceState();
+    await ws.openScript("/s/Script-4.sql");
+    expect(ws.tabs[0]).toMatchObject({ connectionId: "c2", database: "sales" });
+  });
+
+  it("a workspace saved without a database still loads", async () => {
+    files.loadWorkspace.mockResolvedValue(
+      saved({ tabs: [{ id: "a", kind: "sql", path: "/s/a.sql", connectionId: "c1", cursor: null, scrollTop: null, object: null }] }),
+    );
+    files.readScript.mockResolvedValue("");
+    const ws = new WorkspaceState();
+    await ws.restore();
+    expect(ws.tabs[0].database).toBeUndefined();
+  });
+
+  it("changing the connection resets the database to that connection's default", async () => {
+    files.newScript.mockResolvedValue(script(1, "c1"));
+    files.readScript.mockResolvedValue("");
+    const ws = new WorkspaceState();
+    await ws.openNewScript("c1", "", "shop");
+    expect(files.newScript).toHaveBeenCalledWith("c1", "shop");
+    ws.setConnection(ws.tabs[0].id, "c2");
+    expect(ws.tabs[0].database).toBeUndefined();
+    expect(files.setScriptContext).toHaveBeenLastCalledWith("/s/Script-1.sql", "c2", null);
   });
 });

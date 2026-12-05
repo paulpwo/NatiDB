@@ -66,6 +66,9 @@ pub fn safe_folder_name(name: &str) -> String {
 struct RecentEntry {
     path: String,
     connection_id: Option<String>,
+    /// Database or schema binding; absent in older recent.json files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    database: Option<String>,
     /// Our own write time, strictly increasing across writes (ms since epoch).
     written_at_ms: i64,
 }
@@ -191,6 +194,7 @@ impl FileService {
         let entry = RecentEntry {
             path: path.to_string(),
             connection_id: bound,
+            database: existing.and_then(|i| entries[i].database.clone()),
             written_at_ms: now,
         };
         match existing {
@@ -199,6 +203,36 @@ impl FileService {
         }
         self.write_recent(&entries)?;
         Ok(entry)
+    }
+
+    /// Replaces the connection and database binding of `path` (the recent list is the record).
+    fn bind(
+        &self,
+        path: &str,
+        connection_id: Option<String>,
+        database: Option<String>,
+    ) -> CoreResult<RecentEntry> {
+        let mut entry = self.touch(path, Some(connection_id))?;
+        let mut entries = self.read_recent();
+        if let Some(e) = entries.iter_mut().find(|e| e.path == path) {
+            e.database = database.clone();
+        }
+        self.write_recent(&entries)?;
+        entry.database = database;
+        Ok(entry)
+    }
+
+    /// Remembers which connection and database a script runs against.
+    pub fn set_script_context(
+        &self,
+        path: &str,
+        connection_id: Option<String>,
+        database: Option<String>,
+    ) -> CoreResult<ScriptFile> {
+        let _g = self.guard();
+        self.allowed(path)?;
+        let entry = self.bind(path, connection_id, database)?;
+        Ok(Self::to_script(&entry))
     }
 
     fn to_script(entry: &RecentEntry) -> ScriptFile {
@@ -215,6 +249,7 @@ impl FileService {
             path: entry.path.clone(),
             name,
             connection_id: entry.connection_id.clone(),
+            database: entry.database.clone(),
             modified_at,
         }
     }
@@ -242,13 +277,15 @@ impl FileService {
         &self,
         folder: Option<&str>,
         connection_id: Option<String>,
+        database: Option<String>,
     ) -> CoreResult<ScriptFile> {
         let _g = self.guard();
         let dir = self
             .scripts_dir
             .join(folder.map_or(UNBOUND.to_string(), safe_folder_name));
         std::fs::create_dir_all(&dir)?;
-        let mut n = next_script_number(&dir);
+        // Numbers are unique across every connection folder, so two open tabs never share a name.
+        let mut n = next_script_number(&self.scripts_dir);
         loop {
             let file = dir.join(format!("Script-{n}.sql"));
             match std::fs::OpenOptions::new()
@@ -258,7 +295,10 @@ impl FileService {
             {
                 Ok(_) => {
                     let path = file.to_string_lossy().to_string();
-                    let entry = self.touch(&path, Some(connection_id))?;
+                    let mut entry = self.touch(&path, Some(connection_id))?;
+                    if database.is_some() {
+                        entry = self.bind(&path, entry.connection_id.clone(), database)?;
+                    }
                     return Ok(Self::to_script(&entry));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
@@ -313,6 +353,7 @@ impl FileService {
             .unwrap_or(RecentEntry {
                 path: target_s,
                 connection_id: None,
+                database: None,
                 written_at_ms: Utc::now().timestamp_millis(),
             });
         Ok(Self::to_script(&entry))
@@ -444,21 +485,33 @@ impl FileService {
     }
 }
 
-/// Highest existing `Script-N.sql` number in the folder plus one.
-fn next_script_number(dir: &Path) -> u32 {
-    let max = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            name.strip_prefix("Script-")?
-                .strip_suffix(".sql")?
-                .parse::<u32>()
-                .ok()
-        })
-        .max()
-        .unwrap_or(0);
+/// Highest existing `Script-N.sql` number in the scripts root and its connection folders, plus one.
+fn next_script_number(root: &Path) -> u32 {
+    let entries = |dir: &Path| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    let number = |e: &std::fs::DirEntry| {
+        let name = e.file_name().to_string_lossy().to_string();
+        name.strip_prefix("Script-")?
+            .strip_suffix(".sql")?
+            .parse::<u32>()
+            .ok()
+    };
+    let mut max = 0;
+    for e in entries(root) {
+        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            max = entries(&e.path())
+                .iter()
+                .filter_map(number)
+                .fold(max, u32::max);
+        } else if let Some(n) = number(&e) {
+            max = max.max(n);
+        }
+    }
     max + 1
 }
 
@@ -510,6 +563,15 @@ impl Core {
 
     /// Creates scripts_dir/<conn-name>/Script-N.sql. An unknown connection falls back to its id.
     pub async fn new_script(&self, connection_id: Option<String>) -> CoreResult<ScriptFile> {
+        self.new_script_in(connection_id, None).await
+    }
+
+    /// `new_script` bound to a database (MySQL/MariaDB) or schema (Postgres) as well.
+    pub async fn new_script_in(
+        &self,
+        connection_id: Option<String>,
+        database: Option<String>,
+    ) -> CoreResult<ScriptFile> {
         let folder = match connection_id.clone() {
             Some(id) => Some(
                 self.store
@@ -524,7 +586,21 @@ impl Core {
             None => None,
         };
         blocking(&self.files, move |fs| {
-            fs.new_script(folder.as_deref(), connection_id)
+            fs.new_script(folder.as_deref(), connection_id, database)
+        })
+        .await
+    }
+
+    /// Stores the connection and database a script is bound to (recent list).
+    pub async fn set_script_context(
+        &self,
+        path: &str,
+        connection_id: Option<String>,
+        database: Option<String>,
+    ) -> CoreResult<ScriptFile> {
+        let path = path.to_string();
+        blocking(&self.files, move |fs| {
+            fs.set_script_context(&path, connection_id, database)
         })
         .await
     }

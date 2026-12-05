@@ -29,6 +29,20 @@ describe("completion schema cache", () => {
     expect(meta.completionSchema).toHaveBeenCalledWith("s1", null);
   });
 
+  it("caches per session and database", async () => {
+    meta.completionSchema.mockResolvedValue(schema);
+    await loadCompletionSchema("s1", false, "dev");
+    await loadCompletionSchema("s1", false, "prod");
+    await loadCompletionSchema("s1", false, "dev");
+    expect(meta.completionSchema).toHaveBeenCalledTimes(2);
+    expect(meta.completionSchema).toHaveBeenCalledWith("s1", "dev");
+    expect(meta.completionSchema).toHaveBeenCalledWith("s1", "prod");
+    // Forgetting a session drops every database of it.
+    forgetCompletionSchema("s1");
+    await loadCompletionSchema("s1", false, "dev");
+    expect(meta.completionSchema).toHaveBeenCalledTimes(3);
+  });
+
   it("refetches on refresh", async () => {
     meta.completionSchema.mockResolvedValueOnce({ tables: [] }).mockResolvedValueOnce(schema);
     expect((await loadCompletionSchema("s1")).tables).toHaveLength(0);

@@ -26,17 +26,18 @@ export class QueryRunner {
   /** When the last run finished (the status line prints it). */
   finishedAt = $state<Date | null>(null);
   /** The script and connection of the last run: what Refresh executes again. */
-  lastRun = $state.raw<{ connectionId: string | null; sql: string } | null>(null);
+  lastRun = $state.raw<{ connectionId: string | null; sql: string; database?: string } | null>(null);
   private sessionId: string | null = null;
   private ticket: Ticket | null = null;
   /** The batch is on the server (not just queued): only then may Cancel reach the backend. */
   private executing = false;
   private cancelRequested = false;
 
-  async run(connectionId: string | null, sql: string): Promise<void> {
+  /** `database`: the script's database (MySQL/MariaDB) or schema (Postgres), if it has one. */
+  async run(connectionId: string | null, sql: string, database?: string): Promise<void> {
     if (this.running) return;
     if (!sql.trim()) return;
-    this.lastRun = { connectionId, sql };
+    this.lastRun = database ? { connectionId, sql, database } : { connectionId, sql };
     this.running = true;
     this.cancelRequested = false;
     const started = performance.now();
@@ -54,7 +55,9 @@ export class QueryRunner {
       this.queued = false;
       this.executing = true;
       const pageSize = loadFetchSize();
-      const out = await execute(session.sessionId, sql, pageSize, false);
+      const out = database
+        ? await execute(session.sessionId, sql, pageSize, false, database)
+        : await execute(session.sessionId, sql, pageSize, false);
       this.results = out.map((r): ResultView => {
         const id = nextResultId++;
         if (r.kind === "rows") {
@@ -88,7 +91,7 @@ export class QueryRunner {
 
   /** Executes the last script again (the toolbar's Refresh and auto-refresh). */
   async rerun(): Promise<void> {
-    if (this.lastRun) await this.run(this.lastRun.connectionId, this.lastRun.sql);
+    if (this.lastRun) await this.run(this.lastRun.connectionId, this.lastRun.sql, this.lastRun.database);
   }
 
   /**

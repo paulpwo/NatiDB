@@ -400,14 +400,19 @@ pub(crate) async fn describe_table(pool: &PgPool, object: DbObjectRef) -> CoreRe
     })
 }
 
-pub(crate) async fn completion_schema(pool: &PgPool) -> CoreResult<CompletionSchema> {
+pub(crate) async fn completion_schema(
+    pool: &PgPool,
+    schema: Option<String>,
+) -> CoreResult<CompletionSchema> {
     let rows = sqlx::query(
         "SELECT n.nspname::text, c.relname::text, a.attname::text \
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
          JOIN pg_attribute a ON a.attrelid = c.oid \
          WHERE c.relkind IN ('r','p','v','m','f') AND a.attnum > 0 AND NOT a.attisdropped \
-         AND n.nspname = ANY(current_schemas(false)) ORDER BY n.nspname, c.relname, a.attnum",
+         AND (n.nspname = ANY(current_schemas(false)) OR n.nspname = $1::text) \
+         ORDER BY n.nspname, c.relname, a.attnum",
     )
+    .bind(schema)
     .fetch_all(pool)
     .await
     .map_err(db_err)?;

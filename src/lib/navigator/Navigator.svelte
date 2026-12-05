@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Cable, Copy, Eye, FolderPlus, Pencil, Plug, RefreshCw, Search, SquareTerminal, Trash2, Unplug, X } from "lucide-svelte";
   import { connectionDialog } from "../connections/dialog.svelte";
+  import type { DbObject } from "../api/types";
   import { sessions } from "../state/sessions.svelte";
   import { Button, confirmAsk, contextMenu, toast, type MenuItem } from "../ui";
   import { navigator } from "./nav-state.svelte";
@@ -68,13 +69,23 @@
       const items: MenuItem[] = [];
       if (o.kind === "table" || o.kind === "view" || o.kind === "materializedView") {
         items.push({ label: "Open data", icon: Eye, onselect: () => navigator.activate(row) });
-        items.push({ label: "New SQL script", icon: SquareTerminal, onselect: () => navigator.newScript(row.connectionId) });
+        items.push({ label: "New SQL script", icon: SquareTerminal, onselect: () => navigator.newScript(row.connectionId, scriptDatabase(row.connectionId, o)) });
+      } else if (o.kind === "database" || o.kind === "schema") {
+        items.push({ label: "New SQL script", icon: SquareTerminal, onselect: () => navigator.newScript(row.connectionId, scriptDatabase(row.connectionId, o)) });
       }
       if (isContainer(o)) items.push({ label: "Refresh connection", icon: RefreshCw, onselect: () => navigator.refresh(row.connectionId) });
       items.push({ label: "Copy name", icon: Copy, onselect: () => navigator.clipboard(o.name) });
       return items;
     }
     return [];
+  }
+
+  /** The database (MySQL family) or schema (Postgres) a node belongs to, for a new script. */
+  function scriptDatabase(connectionId: string, o: DbObject): string | undefined {
+    const engine = sessions.connectionById(connectionId)?.engine;
+    if (engine === "postgres") return o.kind === "schema" ? o.name : (o.schema ?? undefined);
+    if (engine === "mysql" || engine === "mariadb") return o.kind === "database" ? o.name : (o.database ?? undefined);
+    return undefined;
   }
 
   async function duplicate(id: string) {

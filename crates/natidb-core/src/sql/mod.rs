@@ -4,6 +4,7 @@
 //! task (see `driver`), plus a tiny separate pool (max 2) for the navigator so metadata never
 //! waits for a running query.
 
+mod context;
 mod driver;
 pub mod edit;
 mod guard;
@@ -273,6 +274,19 @@ impl SqlClient {
         page_size: u32,
         continue_on_error: bool,
     ) -> CoreResult<Vec<StatementResult>> {
+        self.execute_in(sql, page_size, continue_on_error, None)
+            .await
+    }
+
+    /// Like `execute`, in `database` (MySQL/MariaDB database, Postgres schema). The editor
+    /// connection is switched first when its current context differs; SQLite ignores it.
+    pub async fn execute_in(
+        &self,
+        sql: &str,
+        page_size: u32,
+        continue_on_error: bool,
+        database: Option<&str>,
+    ) -> CoreResult<Vec<StatementResult>> {
         if self.read_only {
             let texts: Vec<String> = split_statements(sql, self.dialect())
                 .into_iter()
@@ -288,6 +302,8 @@ impl SqlClient {
             sql: sql.to_string(),
             page_size,
             continue_on_error,
+            database: database.map(str::to_string),
+            default_db: self.default_db.clone(),
             reply,
         };
         self.tx.send(cmd).await.map_err(|_| closed())?;
@@ -353,7 +369,7 @@ impl SqlClient {
             Meta::Mysql { pool, .. } => {
                 mysql::completion_schema(pool, database, self.default_db.as_deref()).await
             }
-            Meta::Postgres { pool, .. } => postgres::completion_schema(pool).await,
+            Meta::Postgres { pool, .. } => postgres::completion_schema(pool, database).await,
             Meta::Sqlite { pool, .. } => sqlite::completion_schema(pool).await,
         }
     }
@@ -410,6 +426,19 @@ impl Core {
         page_size: u32,
         continue_on_error: bool,
     ) -> CoreResult<Vec<StatementResult>> {
+        self.execute_in(session_id, sql, page_size, continue_on_error, None)
+            .await
+    }
+
+    /// `execute` in a database (MySQL/MariaDB) or schema (Postgres); see `SqlClient::execute_in`.
+    pub async fn execute_in(
+        &self,
+        session_id: &str,
+        sql: &str,
+        page_size: u32,
+        continue_on_error: bool,
+        database: Option<String>,
+    ) -> CoreResult<Vec<StatementResult>> {
         let client = self.sessions.sql(session_id)?;
         let connection_id = self
             .sessions
@@ -417,7 +446,9 @@ impl Core {
             .into_iter()
             .find(|s| s.session_id == session_id)
             .map(|s| s.connection_id);
-        let results = client.execute(sql, page_size, continue_on_error).await?;
+        let results = client
+            .execute_in(sql, page_size, continue_on_error, database.as_deref())
+            .await?;
         if let Some(id) = connection_id {
             // A leading result without SQL is the "connection was reopened" notice.
             let real = match results.first() {

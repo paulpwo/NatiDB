@@ -11,6 +11,7 @@ use futures::TryStreamExt;
 use sqlx::{Column as _, Database, Either, Executor, Row, SqlSafeStr, Statement, TypeInfo};
 use tokio::sync::{mpsc, oneshot};
 
+use super::context::{is_tx_exit, may_change_context, reset_statement, switch_statement};
 use super::guard::{tx_effect, TxEffect};
 use super::split::{split_statements, Dialect};
 use super::value::{CellKind, MAX_CELL_BYTES};
@@ -63,6 +64,13 @@ struct ConnState {
     /// Set when an abandoned cursor had to be cancelled inside a Postgres transaction; reported
     /// at the head of the next execution so the lost work is never silent.
     abort_notice: Option<String>,
+    /// Database (MySQL/MariaDB) or schema (Postgres) the last run pointed the connection at;
+    /// None when unknown, so the next bound run sends the switch again.
+    database: Option<String>,
+    /// The remembered context was set inside the open transaction, so a ROLLBACK undoes it.
+    ctx_in_tx: bool,
+    /// Postgres: the open transaction hit an error and only ROLLBACK/ABORT/COMMIT can run.
+    tx_aborted: bool,
 }
 
 impl ConnState {
@@ -72,6 +80,9 @@ impl ConnState {
             dead: false,
             last_used: Instant::now(),
             abort_notice: None,
+            database: None,
+            ctx_in_tx: false,
+            tx_aborted: false,
         }
     }
 }
@@ -101,6 +112,10 @@ pub(crate) enum Cmd {
         sql: String,
         page_size: u32,
         continue_on_error: bool,
+        /// Database or schema to run in; switched on the editor connection when it differs.
+        database: Option<String>,
+        /// The connection's configured database, where an unbound script returns to (MySQL).
+        default_db: Option<String>,
         reply: oneshot::Sender<CoreResult<Vec<StatementResult>>>,
     },
     Fetch {
@@ -371,6 +386,8 @@ pub(crate) async fn actor_main<DB>(
                 sql,
                 page_size,
                 continue_on_error,
+                database,
+                default_db,
                 reply,
             } => {
                 let mut notice = None;
@@ -414,6 +431,8 @@ pub(crate) async fn actor_main<DB>(
                     &sql,
                     page_size,
                     continue_on_error,
+                    database.as_deref(),
+                    default_db.as_deref(),
                     notice,
                     reply,
                 )
@@ -439,6 +458,46 @@ pub(crate) async fn actor_main<DB>(
     meta.before_close();
 }
 
+/// Moves the editor connection to the script's database (or back to the default for a script
+/// bound to none) when it differs from what the last run set. Internal: not user SQL, so the
+/// read-only guard never sees it. USE and SET neither commit nor cancel a transaction. On
+/// failure returns the switch statement and the error.
+async fn apply_context<DB>(
+    conn: &mut DB::Connection,
+    st: &mut ConnState,
+    database: Option<&str>,
+    default_db: Option<&str>,
+) -> Result<(), (String, sqlx::Error)>
+where
+    DB: SqlDb,
+    for<'e> &'e mut DB::Connection: Executor<'e, Database = DB>,
+{
+    let plan = match database.filter(|d| !d.is_empty()) {
+        Some(_) => switch_statement(DB::DIALECT, st.database.as_deref(), database)
+            .map(|stmt| (stmt, database.map(str::to_string))),
+        None => reset_statement(DB::DIALECT, st.database.as_deref(), default_db),
+    };
+    let Some((stmt, remembered)) = plan else {
+        return Ok(());
+    };
+    match sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.clone()))
+        .execute(&mut *conn)
+        .await
+    {
+        Ok(_) => {
+            st.database = remembered;
+            st.ctx_in_tx = DB::TX_ABORTS_ON_ERROR && st.in_tx;
+            Ok(())
+        }
+        Err(e) => {
+            if is_dead(&e) {
+                st.dead = true;
+            }
+            Err((stmt, e))
+        }
+    }
+}
+
 /// Runs the statements of a script in order. The last row-returning statement keeps its cursor
 /// open; the caller's reply is sent before the task starts serving page requests.
 /// Returns a command received while a cursor was open, to be handled next.
@@ -452,6 +511,8 @@ async fn run_script<DB>(
     sql: &str,
     page_size: u32,
     continue_on_error: bool,
+    database: Option<&str>,
+    default_db: Option<&str>,
     notice: Option<String>,
     reply: oneshot::Sender<CoreResult<Vec<StatementResult>>>,
 ) -> Option<Cmd>
@@ -472,15 +533,41 @@ where
         });
     }
 
+    let mut script_moved_context = false;
     for (i, st) in statements.iter().enumerate() {
         let started = Instant::now();
+        // Point the connection at the script's database right before the first statement that
+        // needs it, so a leading ROLLBACK/COMMIT still runs in an aborted Postgres transaction.
+        // Once the script moves the context itself it keeps that context for the whole run.
+        if !script_moved_context && !st_conn.tx_aborted && !is_tx_exit(DB::DIALECT, &st.text) {
+            if let Err((stmt, e)) = apply_context::<DB>(conn, st_conn, database, default_db).await {
+                results.push(StatementResult::Error {
+                    sql: stmt,
+                    message: e.to_string(),
+                });
+                let _ = reply.send(Ok(results));
+                return None;
+            }
+        }
+        if may_change_context(DB::DIALECT, &st.text) {
+            st_conn.database = None;
+            script_moved_context = true;
+        }
         let was_in_tx = st_conn.in_tx;
         let opened = open_statement::<DB>(&mut *conn, &st.text, page).await;
         let sql_text = st.text.clone();
         if !matches!(opened, Opened::Failed { .. }) {
             match tx_effect(&st.text, DB::DIALECT) {
                 TxEffect::Begin => st_conn.in_tx = true,
-                TxEffect::End => st_conn.in_tx = false,
+                TxEffect::End => {
+                    st_conn.in_tx = false;
+                    st_conn.tx_aborted = false;
+                    // A Postgres SET made inside the transaction is undone by ROLLBACK.
+                    if DB::TX_ABORTS_ON_ERROR && st_conn.ctx_in_tx {
+                        st_conn.database = None;
+                    }
+                    st_conn.ctx_in_tx = false;
+                }
                 TxEffect::None => {}
             }
         }
@@ -523,6 +610,7 @@ where
                          next run (session state will be reset).",
                     );
                 } else if DB::TX_ABORTS_ON_ERROR && was_in_tx {
+                    st_conn.tx_aborted = true;
                     message.push_str(
                         "\nThe transaction is now aborted; run ROLLBACK before sending more \
                          statements.",

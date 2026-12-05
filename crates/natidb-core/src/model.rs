@@ -435,6 +435,9 @@ pub struct ScriptFile {
     pub path: String,
     pub name: String,
     pub connection_id: Option<String>,
+    /// Database (MySQL/MariaDB) or schema (Postgres) the script runs in; absent when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
     pub modified_at: String,
 }
 
@@ -458,6 +461,9 @@ pub struct TabState {
     pub cursor: Option<u32>,
     pub scroll_top: Option<u32>,
     pub object: Option<DbObjectRef>,
+    /// Database or schema of a "sql" tab; absent in workspaces saved before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -689,6 +695,7 @@ mod tests {
                 cursor: Some(4),
                 scroll_top: None,
                 object: None,
+                database: None,
             }],
             active_tab: Some("t1".into()),
             sidebar_width: 280,
@@ -699,5 +706,9 @@ mod tests {
         assert_eq!(v["sidebarWidth"], json!(280));
         assert_eq!(v["tabs"][0]["connectionId"], json!(null));
         assert_eq!(v["tabs"][0]["scrollTop"], json!(null));
+        // Workspaces saved before the database field existed still load.
+        assert!(v["tabs"][0].get("database").is_none());
+        let old: WorkspaceState = serde_json::from_value(v).unwrap();
+        assert_eq!(old.tabs[0].database, None);
     }
 }
