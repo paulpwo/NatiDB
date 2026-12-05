@@ -313,3 +313,39 @@ async fn postgres_switch_is_redone_after_a_rollback() {
     assert_eq!(first_cell(&out), a);
     teardown(&c, Engine::Postgres, "pgrb").await;
 }
+
+/// No database selected and none configured (DBeaver-style "no default database"): autocomplete
+/// still knows every database's tables, qualified by database.
+#[tokio::test]
+async fn mysql_completion_without_a_database_lists_every_database() {
+    it_only!();
+    for engine in [Engine::Mysql, Engine::Mariadb] {
+        let mut t = target(engine).await;
+        t.config.database = None;
+        let c = t.connect().await;
+        let tag = if engine == Engine::Mysql {
+            "nodb_my"
+        } else {
+            "nodb_ma"
+        };
+        let (a, b) = scopes(tag);
+        setup(&c, engine, tag).await;
+        let schema = c.completion_schema(None).await.unwrap();
+        for s in [&a, &b] {
+            let tbl = schema
+                .tables
+                .iter()
+                .find(|x| x.name == "t" && x.schema.as_deref() == Some(s.as_str()))
+                .unwrap_or_else(|| panic!("{engine:?}: {s}.t missing"));
+            assert_eq!(tbl.columns, ["id", "v"]);
+        }
+        assert!(
+            !schema
+                .tables
+                .iter()
+                .any(|x| x.schema.as_deref() == Some("mysql")),
+            "system databases are left out"
+        );
+        teardown(&c, engine, tag).await;
+    }
+}

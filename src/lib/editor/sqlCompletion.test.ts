@@ -86,6 +86,20 @@ describe("sqlCompletionSource", () => {
     expect(await complete("SELECT * FROM public.us|", false, pg, PostgreSQL)).toEqual(["users"]);
     expect((await complete("SELECT em| FROM public.users", false, pg, PostgreSQL))?.[0]).toBe("email");
   });
+  it("completes database.table when no database is selected (tables of every database)", async () => {
+    const all = toSqlSchema({
+      tables: [
+        { schema: "interacpedia", name: "challenges", columns: ["id", "title"] },
+        { schema: "interacpedia", name: "users", columns: ["id", "email"] },
+        { schema: "billing", name: "invoices", columns: ["id"] },
+      ],
+    });
+    expect(await complete("SELECT * FROM interacpedia.cha|", false, all)).toEqual(["challenges"]);
+    expect((await complete("SELECT c.ti| FROM interacpedia.challenges c", false, all))?.[0]).toBe("title");
+  });
+  it("never offers keywords after a dot", async () => {
+    expect(await complete("SELECT * FROM somedb.cha|", false, {})).toBeNull();
+  });
   it("falls back to keywords without a schema", async () => {
     expect(await complete("SEL|", false, {})).toContain("SELECT");
   });

@@ -214,7 +214,13 @@ export function sqlCompletionSource(
   schema: Record<string, string[]> | null,
   splitOptions: SplitOptions,
 ): CompletionSource {
-  const keywords = keywordCompletionSource(dialect, true);
+  const sqlKeywords = keywordCompletionSource(dialect, true);
+  // Keywords never follow a dot ("db." / "alias."): only names do.
+  const keywords: CompletionSource = (ctx) => {
+    const word = ctx.matchBefore(/[\w$]*$/);
+    const from = word ? word.from : ctx.pos;
+    return ctx.state.sliceDoc(Math.max(0, from - 1), from) === "." ? null : sqlKeywords(ctx);
+  };
   if (!schema || Object.keys(schema).length === 0) return keywords;
   const paths = schemaCompletionSource({ dialect, schema });
   const index = indexSchema(schema);

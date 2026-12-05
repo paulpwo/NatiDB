@@ -374,6 +374,9 @@ pub(crate) async fn completion_schema(
     default_db: Option<&str>,
 ) -> CoreResult<CompletionSchema> {
     let db = database.or_else(|| default_db.map(str::to_string));
+    if db.is_none() {
+        return completion_schema_all(pool).await;
+    }
     let rows = sqlx::query(
         "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS \
          WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) ORDER BY TABLE_NAME, ORDINAL_POSITION",
@@ -391,6 +394,42 @@ pub(crate) async fn completion_schema(
             Some(x) => x.columns.push(c),
             None => tables.push(CompletionTable {
                 schema: None,
+                name: t,
+                columns: vec![c],
+            }),
+        }
+    }
+    Ok(CompletionSchema { tables })
+}
+
+/// Cap on the columns loaded when no database is selected, so a server with thousands of tables
+/// stays cheap; the per-database load has no cap.
+const ALL_DATABASES_COLUMN_LIMIT: i64 = 50_000;
+
+/// No database selected and none configured: every non-system database's tables, as
+/// "database.table" (like DBeaver), so "interacpedia.ch" still completes.
+async fn completion_schema_all(pool: &MySqlPool) -> CoreResult<CompletionSchema> {
+    let rows = sqlx::query(
+        "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS \
+         WHERE TABLE_SCHEMA NOT IN ('mysql', 'sys', 'performance_schema', 'information_schema') \
+         ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION LIMIT ?",
+    )
+    .bind(ALL_DATABASES_COLUMN_LIMIT)
+    .fetch_all(pool)
+    .await
+    .map_err(db_err)?;
+    let mut tables: Vec<CompletionTable> = Vec::new();
+    for r in &rows {
+        let (Some(sch), Some(t), Some(c)) = (s(r, 0), s(r, 1), s(r, 2)) else {
+            continue;
+        };
+        match tables
+            .last_mut()
+            .filter(|x| x.name == t && x.schema.as_deref() == Some(sch.as_str()))
+        {
+            Some(x) => x.columns.push(c),
+            None => tables.push(CompletionTable {
+                schema: Some(sch),
                 name: t,
                 columns: vec![c],
             }),

@@ -101,7 +101,7 @@ struct AppError { code: String, message: String }   // every command returns Res
 | | cancel | (session_id) -> () (cancels the running statement: KILL QUERY / pg_cancel_backend / sqlite interrupt) |
 | meta (T3) | list_objects | (session_id, parent: Option<DbObjectRef>, kind_filter: Option<ObjectKind>) -> Vec<DbObject> (lazy: databases/schemas at root, then tables/views...) |
 | | describe_table | (session_id, object: DbObjectRef) -> TableInfo |
-| | completion_schema | (session_id, database: Option<String>) -> CompletionSchema (MySQL: that database; Postgres: `database` is a schema, included next to `current_schemas(false)`) |
+| | completion_schema | (session_id, database: Option<String>) -> CompletionSchema (MySQL: that database, or with none given and none configured every non-system database's tables with `schema` set to the database, capped at 50k columns; Postgres: `database` is a schema, included next to `current_schemas(false)`) |
 | redis (T4) | redis_scan | (session_id, pattern, cursor, count) -> RedisScan |
 | | redis_get | (session_id, key) -> RedisValue |
 | | redis_command | (session_id, line) -> serde_json::Value (RESP reply as JSON) |
