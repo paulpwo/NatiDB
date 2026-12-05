@@ -163,6 +163,8 @@
       <div class="search">
         <Search size={14} />
         <input
+          autocorrect="off"
+          autocapitalize="off"
           type="text"
           bind:value={filter}
           oninput={onFilterInput}

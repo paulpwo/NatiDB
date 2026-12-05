@@ -95,6 +95,8 @@
     <div class="search">
       <Search size={14} />
       <input
+        autocorrect="off"
+        autocapitalize="off"
         type="search"
         aria-label="Search settings"
         placeholder="Search settings"

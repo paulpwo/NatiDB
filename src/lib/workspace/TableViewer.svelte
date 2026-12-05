@@ -388,6 +388,8 @@
       >
         <label class="where" for="filter-{tab.id}">WHERE</label>
         <input
+          autocorrect="off"
+          autocapitalize="off"
           id="filter-{tab.id}"
           type="text"
           placeholder="e.g. status = 'active' AND id > 100"

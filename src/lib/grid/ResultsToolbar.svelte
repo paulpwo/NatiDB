@@ -212,6 +212,8 @@
     <label class="fetch">
       <span>Fetch size</span>
       <input
+        autocorrect="off"
+        autocapitalize="off"
         type="text"
         inputmode="numeric"
         autocomplete="off"

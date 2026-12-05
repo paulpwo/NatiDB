@@ -119,6 +119,9 @@
       <div class="search">
         <Search size={15} />
         <input
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
           bind:this={input}
           bind:value={query}
           oninput={onSearch}

@@ -29,7 +29,11 @@
   {#if label}<label for={fieldId}>{label}</label>{/if}
   <div class="control" class:invalid={!!error}>
     {#if leading}<span class="affix">{@render leading()}</span>{/if}
+    <!-- Fields hold hosts, users, paths and SQL: no macOS spelling correction or capitalization. -->
     <input
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
       id={fieldId}
       bind:this={el}
       value={value ?? ""}

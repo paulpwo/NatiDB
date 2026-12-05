@@ -82,6 +82,7 @@
   <div class="prompt-row">
     <span class="prompt mono" aria-hidden="true">&gt;</span>
     <input
+      autocorrect="off"
       class="mono"
       bind:this={input}
       bind:value={draft}

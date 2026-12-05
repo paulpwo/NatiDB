@@ -124,6 +124,9 @@
   <div class="filter">
     <Search size={13} />
     <input
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
       type="text"
       placeholder="Filter connections and tables"
       aria-label="Filter connections and tables"

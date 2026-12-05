@@ -61,6 +61,9 @@
   <div class="custom">
     <span class="preview" style:--swatch={value ?? "transparent"}></span>
     <input
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
       type="text"
       class="mono"
       placeholder="#rrggbb"

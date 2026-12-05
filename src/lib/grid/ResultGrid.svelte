@@ -386,6 +386,8 @@
           {#each source.columns as col, c (c)}
             <div class="cell" class:changed={nrow[c] !== undefined}>
               <input
+                autocorrect="off"
+                autocapitalize="off"
                 class="new-input"
                 type="text"
                 spellcheck="false"
@@ -435,6 +437,8 @@
           >
             {#if editCell?.r === r && editCell?.c === c}
               <input
+                autocorrect="off"
+                autocapitalize="off"
                 class="editor"
                 type="text"
                 spellcheck="false"
