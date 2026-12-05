@@ -7,7 +7,7 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 ## Features
 
 - **Engines:** MySQL, MariaDB, PostgreSQL, SQLite and Redis.
-- **Many connections at once**, each with its own color, organized in folders.
+- **Many connections at once**, each with its own color, organized in folders. A step-by-step dialog (engine cards, connection, security, appearance) creates them, and failed tests show the full error with a hint when a port speaks another protocol.
 - **SSH tunnels** with password, key or agent authentication and host-key pinning.
 - **TLS modes** for the engines that support them.
 - **OS keychain secrets:** passwords and passphrases never touch `connections.json`, logs or the UI.

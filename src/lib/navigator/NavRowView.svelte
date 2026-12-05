@@ -1,11 +1,12 @@
 <script lang="ts">
   import {
-    ChevronRight, Database, Folder, FolderOpen, Layers, Eye, Table2, SquareFunction, Hash, Zap, HardDrive,
-    Lock, LoaderCircle, TriangleAlert, Server, Braces, Boxes,
+    ChevronRight, Database, Folder, FolderOpen, Layers, Eye, Table2, SquareFunction, Hash,
+    Lock, LoaderCircle, TriangleAlert, Braces, Boxes,
   } from "lucide-svelte";
   import type { IconComponent } from "../ui/icon";
   import type { ObjectKind } from "../api/types";
   import type { NavRow } from "./tree";
+  import EngineIcon from "../connections/EngineIcon.svelte";
 
   let {
     row,
@@ -34,7 +35,6 @@
     sequence: Hash,
   };
 
-  const engineIcon = (engine: string) => (engine === "redis" ? Zap : engine === "sqlite" ? HardDrive : Server);
   const pad = $derived(10 + row.depth * 14);
 </script>
 
@@ -61,8 +61,7 @@
     <span class="stripe" style:background={row.connection.color ?? "var(--border-strong)"} aria-hidden="true"></span>
     <span class="chev" class:open={row.expanded} class:none={!row.expandable} role="presentation" onclick={(e) => (e.stopPropagation(), onselect(), ontoggle())}><ChevronRight size={13} /></span>
     {#if true}
-      {@const Icon = engineIcon(row.connection.engine)}
-      <span class="engine" style:color={row.connection.color ?? undefined}><Icon size={14} /></span>
+      <span class="engine" style:color={row.connection.color ?? undefined}><EngineIcon engine={row.connection.engine} size={14} mono /></span>
     {/if}
     <span class="name">{row.connection.name}</span>
     {#if row.connection.readOnly}<span class="meta" title="Read-only"><Lock size={11} /></span>{/if}
