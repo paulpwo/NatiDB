@@ -1,0 +1,99 @@
+# NatiDB dev/test services. Fixed throwaway credentials, see dev/README.md.
+# Run dev/gen-certs.sh and dev/gen-ssh.sh once before the first `up`.
+name: natidb-dev
+
+x-db-env: &db-env
+  MYSQL_ROOT_PASSWORD: natidb
+  MYSQL_DATABASE: natidb
+  MYSQL_USER: natidb
+  MYSQL_PASSWORD: natidb
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment: *db-env
+    ports: ["127.0.0.1:13306:3306"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -unatidb -pnatidb --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  mariadb:
+    image: mariadb:11
+    environment: *db-env
+    ports: ["127.0.0.1:13307:3306"]
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  postgres:
+    image: postgres:17
+    environment: &pg-env
+      POSTGRES_USER: natidb
+      POSTGRES_PASSWORD: natidb
+      POSTGRES_DB: natidb
+    ports: ["127.0.0.1:15432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U natidb -d natidb"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # TLS-enabled Postgres. The key must be owned by postgres with mode 0600, so the
+  # certs are copied inside the container before the normal entrypoint runs.
+  postgres-tls:
+    image: postgres:17
+    environment: *pg-env
+    ports: ["127.0.0.1:15433:5432"]
+    volumes:
+      - ./certs:/certs-src:ro
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mkdir -p /var/lib/postgresql-tls
+        cp /certs-src/ca.crt /certs-src/server.crt /certs-src/server.key /var/lib/postgresql-tls/
+        chown postgres:postgres /var/lib/postgresql-tls/*
+        chmod 600 /var/lib/postgresql-tls/server.key
+        exec docker-entrypoint.sh postgres \
+          -c ssl=on \
+          -c ssl_cert_file=/var/lib/postgresql-tls/server.crt \
+          -c ssl_key_file=/var/lib/postgresql-tls/server.key \
+          -c ssl_ca_file=/var/lib/postgresql-tls/ca.crt
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U natidb -d natidb"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--requirepass", "natidb"]
+    ports: ["127.0.0.1:16379:6379"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a natidb ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # SSH bastion with TCP forwarding. Reaches the other services by service name
+  # (mysql:3306, mariadb:3306, postgres:5432, postgres-tls:5432, redis:6379).
+  bastion:
+    image: lscr.io/linuxserver/openssh-server:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: UTC
+      USER_NAME: natidb
+      USER_PASSWORD: natidb
+      PASSWORD_ACCESS: "true"
+      SUDO_ACCESS: "false"
+      PUBLIC_KEY_FILE: /keys/authorized_keys
+    volumes:
+      - ./ssh/authorized_keys:/keys/authorized_keys:ro
+      - ./bastion-init.sh:/custom-cont-init.d/10-forwarding.sh:ro
+    ports: ["127.0.0.1:12222:2222"]
+    depends_on: [mysql, mariadb, postgres, postgres-tls, redis]
