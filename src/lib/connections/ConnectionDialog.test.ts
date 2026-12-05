@@ -149,6 +149,19 @@ describe("ConnectionDialog", () => {
     expect(await screen.findByText("password authentication failed")).toBeTruthy();
   });
 
+  it("tests a connection before it has a name", async () => {
+    api.testConnection.mockResolvedValueOnce({ ok: true, serverVersion: "8.4", message: null, elapsedMs: 7 });
+    render(ConnectionDialog);
+    connectionDialog.openNew();
+    await screen.findAllByRole("radio");
+    await toAppearance();
+    await fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText(/Connected in 7 ms/)).toBeTruthy();
+    expect(screen.queryByText("Give the connection a name.")).toBeNull();
+    // The core validates the config it tests, so an unnamed draft is tested under a placeholder name.
+    expect(api.testConnection.mock.calls[0][0].name).toBe("Connection test");
+  });
+
   it("shows a long error in full, plus a protocol hint", async () => {
     const message =
       "database error: could not connect to localhost:3308: encountered unexpected or invalid data while reading the startup response from the server";

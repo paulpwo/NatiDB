@@ -96,10 +96,12 @@
     if (i >= 0) go(STEPS[i].id);
   }
 
-  /** Validates everything; on failure jumps to the first step with an error. */
-  function validateAll(): boolean {
-    showErrors = true;
-    const failing = failingSteps(validate(d));
+  /** Validates everything; on failure jumps to the first step with an error. A test does not need a name. */
+  function validateAll(forTest = false): boolean {
+    const errors = validate(d);
+    if (forTest) delete errors.name;
+    if (failingSteps(errors).length > 0) showErrors = true;
+    const failing = failingSteps(errors);
     if (failing.length === 0) return true;
     if (!visited.includes(failing[0])) visited = [...visited, failing[0]];
     step = failing[0];
@@ -116,11 +118,13 @@
   const tlsDisabled = $derived(d.config.tls.mode === "disable");
 
   async function runTest() {
-    if (!validateAll()) return;
+    if (!validateAll(true)) return;
     testing = true;
     result = null;
     try {
-      result = await testConnection(toConfig(d), buildSecrets(d));
+      const config = toConfig(d);
+      // The core validates the config it tests; an unnamed draft is tested under a placeholder name.
+      result = await testConnection({ ...config, name: config.name || "Connection test" }, buildSecrets(d));
     } catch (e) {
       result = { ok: false, message: toAppError(e).message, elapsedMs: 0, serverVersion: null };
     } finally {
