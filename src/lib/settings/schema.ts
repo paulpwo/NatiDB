@@ -5,13 +5,14 @@
 import { CODE_SCHEME_OPTIONS, MATCH_THEME_ID } from "../editor/codeSchemes";
 import type { DateFormat } from "../grid/virtual";
 
-export type SectionId = "appearance" | "editor" | "results" | "updates" | "about";
+export type SectionId = "appearance" | "editor" | "results" | "updates" | "ai" | "about";
 
 export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "appearance", label: "Appearance" },
   { id: "editor", label: "Editor" },
   { id: "results", label: "Results" },
   { id: "updates", label: "Updates" },
+  { id: "ai", label: "AI" },
   { id: "about", label: "About" },
 ];
 
@@ -83,11 +84,21 @@ export interface ChoiceDef extends Base {
   key: SettingKey;
   options: { value: string; label: string }[];
 }
-export type ValueDef = NumberDef | BooleanDef | ChoiceDef;
+/** Free text; stored trimmed. */
+export interface TextDef extends Base {
+  kind: "text";
+  key: SettingKey;
+}
+/** A list of strings (for example connection ids); anything that is not a string is dropped. */
+export interface ListDef extends Base {
+  kind: "list";
+  key: SettingKey;
+}
+export type ValueDef = NumberDef | BooleanDef | ChoiceDef | TextDef | ListDef;
 
 /** Rows that are not stored in the settings object: theme state lives in the theme store. */
 export interface CustomDef extends Base {
-  kind: "theme" | "followSystem" | "about";
+  kind: "theme" | "followSystem" | "about" | "aiKey" | "aiTest" | "aiVoiceKey";
   key: string;
 }
 export type RowDef = ValueDef | CustomDef;
@@ -120,7 +131,7 @@ export const DEFAULTS: SettingsValues = {
   aiSampleConnections: [],
 };
 
-export const VALUE_DEFS: ValueDef[] = [
+const BASE_DEFS: ValueDef[] = [
   { section: "appearance", kind: "number", key: "uiFontSize", label: "UI font size", description: "Size of menus, sidebar and dialogs.", keywords: "text interface", min: 11, max: 18, step: 1, unit: "px", slider: true },
   { section: "appearance", kind: "number", key: "editorFontSize", label: "Editor font size", description: "Size of SQL text in the editor.", keywords: "code sql", min: 10, max: 24, step: 0.5, unit: "px", slider: true },
   { section: "appearance", kind: "number", key: "gridFontSize", label: "Results grid font size", description: "Size of cell text in result grids.", keywords: "cells data", min: 10, max: 20, step: 0.5, unit: "px", slider: true },
@@ -179,6 +190,49 @@ export const VALUE_DEFS: ValueDef[] = [
   { section: "updates", kind: "boolean", key: "autoUpdate", label: "Check for updates automatically", description: "Look for a new version at startup, at most every few hours.", keywords: "updater upgrade version" },
 ];
 
+const AI = "ai" as const;
+const AI_KW = "ai assistant";
+
+/** True for an http(s) URL with a host; the only shapes the compatible endpoint accepts. */
+export function isHttpUrl(text: string): boolean {
+  try {
+    const u = new URL(text);
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** AI rows in screen order; the key, test and voice-key rows are not stored settings. */
+export const AI_ROWS: RowDef[] = [
+  {
+    section: AI, kind: "choice", key: "aiProvider", label: "Provider", description: "Which service writes the queries.", keywords: `${AI_KW} openai anthropic claude grok xai compatible groq openrouter ollama`,
+    options: [
+      { value: "anthropic", label: "Anthropic" },
+      { value: "openai", label: "OpenAI" },
+      { value: "xai", label: "xAI (Grok)" },
+      { value: "compatible", label: "OpenAI-compatible endpoint" },
+    ],
+  },
+  { section: AI, kind: "aiKey", key: "aiKey", label: "API key", description: "Stored in the macOS Keychain. Never written to disk or logs.", keywords: `${AI_KW} key api secret keychain token openai anthropic claude grok xai` },
+  { section: AI, kind: "text", key: "aiBaseUrl", label: "Base URL", description: "Endpoint of the OpenAI-compatible service, for example https://api.groq.com/openai/v1.", keywords: `${AI_KW} endpoint url compatible openrouter ollama groq` },
+  { section: AI, kind: "text", key: "aiModel", label: "Model", description: "Model that writes the queries. Empty uses the provider default.", keywords: `${AI_KW} model claude gpt grok opus sonnet haiku` },
+  { section: AI, kind: "aiTest", key: "aiTest", label: "Test key", description: "Checks that the key and model work.", keywords: `${AI_KW} test key check api verify` },
+  {
+    section: AI, kind: "choice", key: "aiTranscription", label: "Voice notes", description: "Speech-to-text service for voice notes in the Ask AI panel. OpenAI reuses the OpenAI key; Groq has its own. Off hides the microphone.", keywords: `${AI_KW} voice whisper transcription microphone speech openai groq`,
+    options: [
+      { value: "openai", label: "OpenAI (Whisper)" },
+      { value: "groq", label: "Groq (Whisper)" },
+      { value: "off", label: "Off" },
+    ],
+  },
+  { section: AI, kind: "aiVoiceKey", key: "aiVoiceKey", label: "Voice API key", description: "Key used for voice notes.", keywords: `${AI_KW} voice key api groq openai whisper` },
+  { section: AI, kind: "list", key: "aiSampleConnections", label: "Sample values", description: "Let the assistant read up to 50 distinct values of a column (for example the labels of a type column). Values are sent to the AI provider. Off by default.", keywords: `${AI_KW} samples values data privacy connections distinct` },
+];
+
+/** Every stored setting: validation, load and reset run over this list. */
+export const VALUE_DEFS: ValueDef[] = [...BASE_DEFS, ...AI_ROWS.filter((r): r is ValueDef => ["choice", "text", "list"].includes(r.kind))];
+
 export const CUSTOM_DEFS: CustomDef[] = [
   { section: "appearance", kind: "theme", key: "theme", label: "Theme", description: "Colors of the whole app, editor and grid.", keywords: "dark light colors" },
   { section: "appearance", kind: "followSystem", key: "followSystem", label: "Follow system appearance", description: "Switch between the light and dark theme with the operating system.", keywords: "os automatic dark light" },
@@ -186,7 +240,7 @@ export const CUSTOM_DEFS: CustomDef[] = [
 ];
 
 /** Screen order: theme rows lead the appearance section. */
-export const ROWS: RowDef[] = [...CUSTOM_DEFS.slice(0, 2), ...VALUE_DEFS, CUSTOM_DEFS[2]];
+export const ROWS: RowDef[] = [...CUSTOM_DEFS.slice(0, 2), ...BASE_DEFS, ...AI_ROWS, CUSTOM_DEFS[2]];
 
 const DEF_BY_KEY = new Map<string, ValueDef>(VALUE_DEFS.map((d) => [d.key, d]));
 export const defFor = (key: SettingKey): ValueDef => DEF_BY_KEY.get(key)!;
@@ -206,6 +260,14 @@ export function validateValue<K extends SettingKey>(key: K, raw: unknown): Setti
     const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
     return (typeof n === "number" && Number.isFinite(n) ? snap(n, def) : fallback) as SettingsValues[K];
   }
+  if (def.kind === "text") {
+    if (typeof raw !== "string") return fallback;
+    const text = raw.trim();
+    // The endpoint must be a usable http(s) URL, or empty.
+    return (key === "aiBaseUrl" && text !== "" && !isHttpUrl(text) ? fallback : text) as SettingsValues[K];
+  }
+  // Unknown connection ids are dropped when used, not here, so a list survives a connection reload.
+  if (def.kind === "list") return (Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : []) as SettingsValues[K];
   if (def.kind === "boolean") return (typeof raw === "boolean" ? raw : fallback) as SettingsValues[K];
   const text = typeof raw === "number" ? String(raw) : raw;
   const ok = typeof text === "string" && def.options.some((o) => o.value === text);

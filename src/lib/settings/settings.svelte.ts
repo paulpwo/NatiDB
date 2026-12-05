@@ -42,7 +42,7 @@ function legacyAutoUpdate(): boolean | null {
 }
 
 function loadValues(): SettingsValues {
-  const values: SettingsValues = { ...DEFAULTS };
+  const values: SettingsValues = { ...DEFAULTS, aiSampleConnections: [] };
   const raw = read(SETTINGS_KEY);
   if (raw) {
     try {
@@ -78,7 +78,7 @@ export class SettingsState {
   /** Restores defaults for one section, or for everything. */
   reset(section?: SectionId): void {
     const keys = section ? sectionKeys(section) : VALUE_DEFS.map((d) => d.key);
-    for (const key of keys) (this.values as unknown as Record<string, unknown>)[key] = DEFAULTS[key];
+    for (const key of keys) (this.values as unknown as Record<string, unknown>)[key] = Array.isArray(DEFAULTS[key]) ? [...(DEFAULTS[key] as string[])] : DEFAULTS[key];
     this.#commit(keys);
   }
 

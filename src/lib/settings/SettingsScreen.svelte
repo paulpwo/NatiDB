@@ -15,16 +15,32 @@
   import { SECTIONS, ROWS, filterRows, type RowDef, type SectionId, type SettingKey, type ValueDef } from "./schema";
   import { settingsScreen } from "./screenState.svelte";
   import { settings } from "./settings.svelte";
+  import AiControls from "./AiControls.svelte";
+  import { aiKeys } from "./aiKeys.svelte";
 
   const REPO_URL = "https://github.com/paulpwo/NatiDB";
   const LICENSE_URL = "https://github.com/paulpwo/NatiDB/blob/main/LICENSE";
 
   let section = $state<SectionId>("appearance");
+  // A caller can ask for a section when opening the screen (Ask AI links to "ai").
+  $effect(() => {
+    const wanted = settingsScreen.requested;
+    if (wanted) {
+      section = wanted;
+      settingsScreen.requested = null;
+    }
+  });
   let query = $state("");
   let version = $state("");
 
   const searching = $derived(query.trim() !== "");
-  const visible = $derived<RowDef[]>(searching ? filterRows(query) : ROWS.filter((r) => r.section === section));
+  /** Rows that do not apply to the current choices stay hidden: base URL, and the voice key unless Groq. */
+  const applies = (r: RowDef) =>
+    (r.key !== "aiBaseUrl" || settings.values.aiProvider === "compatible") && (r.key !== "aiVoiceKey" || (settings.values.aiTranscription !== "off" && settings.values.aiTranscription !== settings.values.aiProvider));
+  /** The voice key row names the service it stores the key for. */
+  const labelOf = (r: RowDef) =>
+    r.kind === "aiVoiceKey" ? `${settings.values.aiTranscription === "groq" ? "Groq" : "OpenAI"} API key (voice notes)` : r.label;
+  const visible = $derived<RowDef[]>((searching ? filterRows(query) : ROWS.filter((r) => r.section === section)).filter(applies));
   /** Search results are grouped under their section names. */
   const groups = $derived(
     SECTIONS.map((s) => ({ ...s, rows: visible.filter((r) => r.section === s.id) })).filter((g) => g.rows.length > 0),
@@ -34,6 +50,7 @@
   $effect(() => {
     if (!settingsScreen.isOpen) return;
     query = "";
+    void aiKeys.refresh();
     getVersion().then(
       (v) => (version = v),
       () => (version = "unknown"),
@@ -63,6 +80,7 @@
     });
     if (!ok) return;
     settings.reset(scope);
+    if (!scope || scope === "ai") void aiKeys.refresh();
     if (!scope || scope === "appearance") {
       theme.select(DEFAULT_THEME_ID);
       theme.setFollowSystem(false);
@@ -156,7 +174,7 @@
             {:else}
               <div class="row">
                 <div class="text">
-                  <label for="set-{def.key}">{def.label}</label>
+                  <label for="set-{def.key}">{labelOf(def)}</label>
                   <p id="set-{def.key}-desc">{def.description}</p>
                 </div>
                 <div class="control">
@@ -211,6 +229,8 @@
                       checked={valueOf(def.key) as boolean}
                       onchange={(e) => settings.set(def.key, e.currentTarget.checked)}
                     />
+                  {:else if def.kind === "aiKey" || def.kind === "aiVoiceKey" || def.kind === "aiTest" || def.kind === "text" || def.kind === "list"}
+                    <AiControls {def} />
                   {:else if def.kind === "choice"}
                     <Select
                       id="set-{def.key}"
