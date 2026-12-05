@@ -712,3 +712,133 @@ mod tests {
         assert_eq!(old.tabs[0].database, None);
     }
 }
+
+// ---------------------------------------------------------------------------
+// AI query assistant. The agent reads schema metadata (and, when the user opts
+// in per connection, up to 50 distinct values of a column through a query the
+// app builds itself) and returns read-only SQL that the UI inserts into the
+// script. Nothing it produces is ever executed.
+// ---------------------------------------------------------------------------
+
+/// Which API speaks for the agent. `Compatible` is any OpenAI-compatible
+/// endpoint with a custom base URL (Groq, OpenRouter, Ollama...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiProvider {
+    Anthropic,
+    Openai,
+    Xai,
+    Compatible,
+}
+
+/// Keychain slots for AI keys. `Groq` is only used for voice transcription.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiKeyName {
+    Anthropic,
+    Openai,
+    Xai,
+    Compatible,
+    Groq,
+}
+
+/// Which keys are stored. Values never leave the keychain.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiKeyPresence {
+    pub anthropic: bool,
+    pub openai: bool,
+    pub xai: bool,
+    pub compatible: bool,
+    pub groq: bool,
+}
+
+/// Provider + model for one request. An empty `model` means the provider default.
+/// `base_url` is required for `Compatible` and ignored otherwise.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConfig {
+    pub provider: AiProvider,
+    pub model: String,
+    pub base_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTestResult {
+    pub ok: bool,
+    /// Model that answered, or the provider's error text.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiGenerateRequest {
+    /// Client-chosen id; progress events and `ai_cancel` use it.
+    pub request_id: String,
+    pub session_id: String,
+    /// Database (MySQL) or schema (Postgres) the script is bound to.
+    pub database: Option<String>,
+    pub prompt: String,
+    pub config: AiConfig,
+    /// Offer the sample-values tool (per-connection opt-in, off by default).
+    pub allow_samples: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiQuery {
+    pub title: String,
+    pub description: String,
+    pub sql: String,
+    pub tables: Vec<String>,
+    pub assumptions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiRejectedQuery {
+    pub title: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiResult {
+    /// Queries that passed the read-only validator.
+    pub queries: Vec<AiQuery>,
+    /// Queries dropped because they would write or could not be parsed.
+    pub rejected: Vec<AiRejectedQuery>,
+    /// Ready-to-insert SQL: each accepted query under its header comment block.
+    pub text: String,
+    pub notes: Option<String>,
+}
+
+/// Payload of the `ai-progress` Tauri event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProgress {
+    pub request_id: String,
+    /// Short human line, e.g. "Reading table videos".
+    pub message: String,
+}
+
+/// Speech-to-text service for voice notes (OpenAI-compatible /audio/transcriptions).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TranscriptionProvider {
+    Openai,
+    Groq,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTranscribeRequest {
+    pub provider: TranscriptionProvider,
+    /// Base64 audio as recorded by the webview.
+    pub audio_base64: String,
+    /// e.g. "audio/webm" or "audio/mp4".
+    pub mime: String,
+    /// ISO-639-1 hint; None lets the service detect it.
+    pub language: Option<String>,
+}

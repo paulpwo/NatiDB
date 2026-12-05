@@ -214,3 +214,25 @@ Each script remembers the connection and database (MySQL/MariaDB) or schema (Pos
   - The remembered context is dropped after a user statement that may move it (first keyword read with the SQL lexer, so leading comments do not hide it: `USE`, `SET`, `RESET`, `DISCARD`, `set_config`), and for the rest of that run the script keeps its own context. A switch made inside a Postgres transaction is forgotten when the transaction ends (ROLLBACK undoes it) and re-sent before the next statement. A failing switch comes back as a single `Error` result carrying the switch statement.
 - Toolbar (`SqlTab.svelte`): a connection picker (color dot, engine icon, name) and, for MySQL/MariaDB/Postgres, a database or schema picker fed by `list_objects` (databases at the root; for Postgres the schemas of the connected database). SQL tab titles show the connection name in its color before the script name.
 - Autocomplete is cached per session and database (`src/lib/editor/completion.ts`) and loaded for the script's database.
+
+## AI query assistant (odd/tasks/ai-query-assistant.md)
+
+Reads the schema of the script's bound connection and writes read-only SQL into the script. Nothing it produces is executed.
+
+- Settings (UI store, `natidb.settings`): `aiProvider` (anthropic | openai | xai | compatible), `aiModel` ("" = provider default), `aiBaseUrl` (compatible only), `aiTranscription` (openai | groq | off), `aiSampleConnections` (connection ids allowed to share sample values; empty by default).
+- Keys: OS keychain, service "NatiDB", account `ai:<keyName>` (anthropic, openai, xai, compatible, groq). Never in settings, logs, events or errors.
+- Model: anthropic defaults to `claude-opus-5-5` when `aiModel` is empty; other providers need a model id (Settings lists them with `ai_list_models`), else `ai_generate` fails with a hint.
+- Endpoints: anthropic (https://api.anthropic.com/v1/messages); openai (https://api.openai.com/v1); xai (https://api.x.ai/v1); compatible = `aiBaseUrl`. OpenAI, xAI and compatible share one OpenAI-compatible chat-completions client.
+- Agent tools (host side, metadata only): `list_tables`, `find_columns`, `describe_table`, and `sample_values` only when `allowSamples` is true (the app builds `SELECT DISTINCT` on validated identifiers, max 50 values, values truncated). The agent finishes by calling `submit_queries`.
+- Read-only gate: every submitted statement goes through the SQL lexer; only SELECT / WITH / SHOW / EXPLAIN pass, one statement per query. Anything else lands in `rejected` and never in `text`.
+- `text`: each accepted query under a header comment (request, title, description, tables, assumptions), ready to insert at the cursor as one undoable edit.
+
+| Command | Args | Returns |
+|---|---|---|
+| `ai_key_presence` | - | `AiKeyPresence` |
+| `ai_set_key` | `name: AiKeyName, value: string \| null` (null or "" deletes) | - |
+| `ai_list_models` | `config: AiConfig` | `string[]` model ids offered for that key |
+| `ai_test` | `config: AiConfig` | `AiTestResult` |
+| `ai_generate` | `request: AiGenerateRequest` | `AiResult`; emits `ai-progress` (`AiProgress`) while it works |
+| `ai_cancel` | `requestId: string` | - (the pending `ai_generate` rejects with code `cancelled`) |
+| `ai_transcribe` | `request: AiTranscribeRequest` | transcript `string` |

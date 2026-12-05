@@ -6,4 +6,5 @@ export * from "./redis";
 export * from "./files";
 export * from "./themes";
 export * from "./history";
+export * from "./ai";
 export { toAppError } from "./invoke";

@@ -301,3 +301,77 @@ export interface AppError {
   code: string;
   message: string;
 }
+
+// ---------------------------------------------------------------------------
+// AI query assistant (mirror of model.rs). Nothing the agent produces is run.
+// ---------------------------------------------------------------------------
+
+/** "compatible" = any OpenAI-compatible endpoint with a custom base URL. */
+export type AiProvider = "anthropic" | "openai" | "xai" | "compatible";
+/** Keychain slots; "groq" is only used for voice transcription. */
+export type AiKeyName = "anthropic" | "openai" | "xai" | "compatible" | "groq";
+
+export interface AiKeyPresence {
+  anthropic: boolean;
+  openai: boolean;
+  xai: boolean;
+  compatible: boolean;
+  groq: boolean;
+}
+
+/** Empty model = provider default; baseUrl is required for "compatible". */
+export interface AiConfig {
+  provider: AiProvider;
+  model: string;
+  baseUrl: string | null;
+}
+
+export interface AiTestResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface AiGenerateRequest {
+  requestId: string;
+  sessionId: string;
+  database: string | null;
+  prompt: string;
+  config: AiConfig;
+  allowSamples: boolean;
+}
+
+export interface AiQuery {
+  title: string;
+  description: string;
+  sql: string;
+  tables: string[];
+  assumptions: string[];
+}
+
+export interface AiRejectedQuery {
+  title: string;
+  reason: string;
+}
+
+export interface AiResult {
+  queries: AiQuery[];
+  rejected: AiRejectedQuery[];
+  /** Ready-to-insert SQL: each accepted query under its header comment block. */
+  text: string;
+  notes: string | null;
+}
+
+/** Payload of the "ai-progress" event. */
+export interface AiProgress {
+  requestId: string;
+  message: string;
+}
+
+export type TranscriptionProvider = "openai" | "groq";
+
+export interface AiTranscribeRequest {
+  provider: TranscriptionProvider;
+  audioBase64: string;
+  mime: string;
+  language: string | null;
+}

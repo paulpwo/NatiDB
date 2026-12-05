@@ -41,6 +41,16 @@ export interface SettingsValues {
   dateFormat: DateFormat;
   maxColumnWidth: number;
   autoUpdate: boolean;
+  /** AI query assistant. Keys live in the OS keychain, never here. */
+  aiProvider: "anthropic" | "openai" | "xai" | "compatible";
+  /** Empty = the provider default model. */
+  aiModel: string;
+  /** Base URL of the OpenAI-compatible endpoint ("compatible" provider only). */
+  aiBaseUrl: string;
+  /** Speech-to-text service for voice notes; "off" hides the mic button. */
+  aiTranscription: "openai" | "groq" | "off";
+  /** Connection ids whose sample values the agent may read (opt-in, empty by default). */
+  aiSampleConnections: string[];
 }
 
 export type SettingKey = keyof SettingsValues;
@@ -103,6 +113,11 @@ export const DEFAULTS: SettingsValues = {
   dateFormat: "iso-space",
   maxColumnWidth: 420,
   autoUpdate: true,
+  aiProvider: "anthropic",
+  aiModel: "",
+  aiBaseUrl: "",
+  aiTranscription: "openai",
+  aiSampleConnections: [],
 };
 
 export const VALUE_DEFS: ValueDef[] = [
