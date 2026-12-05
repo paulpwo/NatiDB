@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "NatiDB",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "io.github.paulpwo.natidb",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -26,6 +26,8 @@
     }
   },
   "bundle": {
+    "copyright": "© 2026 Paul Osinga",
+    "publisher": "Paul Osinga",
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,

@@ -3099,7 +3099,7 @@ dependencies = [
 
 [[package]]
 name = "natidb"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "natidb-core",
  "serde",
@@ -3115,7 +3115,7 @@ dependencies = [
 
 [[package]]
 name = "natidb-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "directories",
