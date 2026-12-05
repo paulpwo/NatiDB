@@ -142,6 +142,8 @@
                 <dl>
                   <dt>Version</dt>
                   <dd>{version}</dd>
+                  <dt>Developer</dt>
+                  <dd>Paul Osinga</dd>
                   <dt>Source code</dt>
                   <dd><a href={REPO_URL} onclick={(e) => openLink(REPO_URL, e)}>{REPO_URL}</a></dd>
                   <dt>License</dt>

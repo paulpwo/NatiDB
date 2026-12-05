@@ -131,6 +131,9 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<MenuItem<R>> 
     b.build(app)
 }
 
+/// Shown in the About panel (copyright and credits) and in Settings > About.
+pub const DEVELOPER: &str = "Paul Osinga";
+
 /// Builds the whole menu for the current platform.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let mac = Platform::current() == Platform::Mac;
@@ -140,6 +143,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .version(Some(app.package_info().version.to_string()))
         .website(Some("https://github.com/paulpwo/NatiDB"))
         .license(Some("MIT"))
+        .authors(Some(vec![DEVELOPER.to_string()]))
+        .copyright(Some(format!("© 2026 {DEVELOPER}")))
+        .credits(Some(format!("Developed by {DEVELOPER}")))
+        .comments(Some(format!("Developed by {DEVELOPER}")))
         .build();
 
     let mut menu = MenuBuilder::new(app);
@@ -288,6 +295,11 @@ mod tests {
         assert_eq!(get("settings").accelerator, Some("CmdOrCtrl+,"));
         assert_eq!(get("close-tab").accelerator, Some("CmdOrCtrl+W"));
         assert_eq!(get("run-script").accelerator, Some("CmdOrCtrl+Shift+Enter"));
+    }
+
+    #[test]
+    fn about_panel_credits_the_developer() {
+        assert_eq!(DEVELOPER, "Paul Osinga");
     }
 
     #[test]

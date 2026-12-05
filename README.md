@@ -25,7 +25,7 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 - **Inline edits with a reviewed SQL preview:** double-click a cell, change it, and confirm the generated statement before anything is saved.
 - **Read-only connections, enforced** by the engine layer rather than by the UI.
 - **Query history** per connection.
-- **6 built-in themes** plus your own JSON themes.
+- **7 built-in themes**, including the modern "Nebula" (night blue with the logo's lavender accent), plus your own JSON themes.
 - **Settings screen**: font sizes and families, grid density, editor behavior (tab size, wrap, line numbers, autosave delay), results (fetch size, NULL text, date format) and updates, applied live and searchable.
 - **Native menu** (NatiDB, File, Edit, View, Window, Help): Settings… (Cmd/Ctrl+,), Check for Updates…, New Connection…, Open Script… and the editor actions, each with its shortcut. On Windows and Linux Settings… is under File.
 - **Command palette** (Cmd/Ctrl+K) for connections, scripts, themes and actions.
@@ -121,3 +121,7 @@ Alpha. It is usable day to day, but expect rough edges and breaking changes to s
 ## License
 
 [MIT](LICENSE)
+
+---
+
+Developed by **Paul Osinga** ([@paulpwo](https://github.com/paulpwo)).

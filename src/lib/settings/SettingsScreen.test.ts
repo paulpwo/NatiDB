@@ -121,4 +121,11 @@ describe("SettingsScreen", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getAllByText(/github.com\/paulpwo\/NatiDB/).length).toBe(2);
   });
+
+  it("About credits the developer", async () => {
+    await openScreen();
+    await fireEvent.click(screen.getByRole("tab", { name: "About" }));
+    expect(await screen.findByText("Developer")).toBeTruthy();
+    expect(screen.getByText("Paul Osinga")).toBeTruthy();
+  });
 });

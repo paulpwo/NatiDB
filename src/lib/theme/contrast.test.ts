@@ -28,7 +28,7 @@ describe("contrastRatio", () => {
 describe("built-in themes", () => {
   it("ships at least six themes with the required ids", () => {
     const names = BUILTIN_THEMES.map((t) => t.name);
-    for (const n of ["NatiDB Dark", "NatiDB Light", "Midnight", "Polar", "Solarized Dark", "Solarized Light"]) {
+    for (const n of ["NatiDB Dark", "Nebula", "NatiDB Light", "Midnight", "Polar", "Solarized Dark", "Solarized Light"]) {
       expect(names).toContain(n);
     }
     expect(BUILTIN_THEMES[0].name).toBe("NatiDB Dark");
