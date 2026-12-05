@@ -30,6 +30,10 @@ export const COLOR_TOKENS = [
   "--syn-function",
   "--syn-operator",
   "--syn-type",
+  "--syn-table",
+  "--syn-column",
+  "--syn-alias",
+  "--syn-schema",
 ] as const;
 
 export type ColorToken = (typeof COLOR_TOKENS)[number];

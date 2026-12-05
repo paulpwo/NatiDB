@@ -69,6 +69,13 @@ describe("sqlCompletionSource", () => {
   it("only looks at the statement under the caret", async () => {
     expect(await complete("SELECT * FROM gui_customers;\nSELECT na| FROM gui_orders")).not.toContain("name");
   });
+  it("resolves the alias of a database-qualified table (MySQL tables have no schema)", async () => {
+    expect(await complete("SELECT * FROM natidb.gui_customers c WHERE c.na|")).toEqual(["name"]);
+    expect(await complete("SELECT c.| FROM natidb.gui_customers c", true)).toEqual(["id", "name", "email"]);
+  });
+  it("offers tables after a database qualifier", async () => {
+    expect(await complete("SELECT * FROM natidb.gui_o|")).toEqual(["gui_orders"]);
+  });
   it("completes table.column and alias.column paths", async () => {
     expect(await complete("SELECT gui_orders.to|")).toEqual(["total"]);
     expect(await complete("SELECT o.cu| FROM gui_orders o")).toEqual(["customer_id"]);

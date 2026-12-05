@@ -2,6 +2,7 @@
  * Setting definitions (S15): one table drives validation, defaults, the settings screen, the
  * search box and "reset". Adding a setting means adding one entry here.
  */
+import { CODE_SCHEME_OPTIONS, MATCH_THEME_ID } from "../editor/codeSchemes";
 import type { DateFormat } from "../grid/virtual";
 
 export type SectionId = "appearance" | "editor" | "results" | "updates" | "about";
@@ -25,6 +26,8 @@ export interface SettingsValues {
   gridDensity: GridDensity;
   uiFont: UiFont;
   codeFont: CodeFont;
+  /** Id of a code color scheme, or "theme" to follow the app theme. */
+  codeScheme: string;
   editorLineHeight: number;
   tabSize: number;
   insertSpaces: boolean;
@@ -86,6 +89,7 @@ export const DEFAULTS: SettingsValues = {
   gridDensity: "comfortable",
   uiFont: "inter",
   codeFont: "jetbrains",
+  codeScheme: MATCH_THEME_ID,
   editorLineHeight: 1.6,
   tabSize: 4,
   insertSpaces: true,
@@ -128,6 +132,10 @@ export const VALUE_DEFS: ValueDef[] = [
     ],
   },
   { section: "appearance", kind: "number", key: "editorLineHeight", label: "Editor line height", description: "Space between editor lines, as a multiple of the font size.", keywords: "spacing leading", min: 1.3, max: 2, step: 0.05, slider: true },
+  {
+    section: "editor", kind: "choice", key: "codeScheme", label: "Code colors", description: "Colors of SQL text in the editor. Match app theme follows the theme; a scheme keeps its own colors in every theme.", keywords: "syntax highlighting scheme theme graphite paper",
+    options: CODE_SCHEME_OPTIONS,
+  },
   {
     section: "editor", kind: "choice", key: "tabSize", label: "Tab size", description: "Width of a tab stop, in spaces.", keywords: "indent indentation",
     options: [

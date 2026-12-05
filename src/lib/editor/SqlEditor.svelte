@@ -11,10 +11,11 @@
   import { drawSelection, EditorView, keymap } from "@codemirror/view";
   import { onMount } from "svelte";
   import type { Engine } from "../api/types";
-  import { ownedByMenu } from "../menu/ownership";
   import { createEditorSettings } from "../settings/editorConfig";
   import { settings } from "../settings/settings.svelte";
+  import { codeSchemeStyle } from "./codeSchemes";
   import { dialectFor } from "./dialects";
+  import { semanticHighlighting } from "./semantic";
   import { sqlCompletionSource } from "./sqlCompletion";
   import { editorHighlighting, editorTheme } from "./theme";
   import { executableText, optionsFor, statementAt } from "./splitter";
@@ -53,6 +54,7 @@
   let host: HTMLDivElement;
   let view: EditorView | undefined;
   const language = new Compartment();
+  const semantic = new Compartment();
   // Tab size, wrapping, line numbers, active line and autocomplete follow the settings live.
   const behavior = createEditorSettings();
 
@@ -97,8 +99,10 @@
         doc: initial,
         selection: { anchor: startPos },
         extensions: [
-          // On desktop the native menu owns Run/Save/Close/...; swallow the key here so it does not run twice.
-          Prec.highest(EditorView.domEventHandlers({ keydown: (e) => ownedByMenu(e) })),
+          // Run/Save keys are handled here; CodeMirror then prevents the event's default, so WebKit does not
+          // also forward it to the native menu (one run). Keys the editor does not bind (Cmd+W, Cmd+T, Cmd+K, ...)
+          // stay un-prevented and reach the menu. Swallowing them here (returning true) would preventDefault and
+          // block the menu too, which made Cmd+Enter do nothing in the desktop app.
           Prec.highest(
             keymap.of([
               { key: "Mod-Enter", preventDefault: true, run: (v) => (onRunStatement(currentStatement(v)), true) },
@@ -127,6 +131,7 @@
             ...defaultKeymap,
           ]),
           language.of(languageExtension()),
+          semantic.of(semanticHighlighting(schema)),
           editorTheme,
           editorHighlighting,
           EditorView.updateListener.of((u) => {
@@ -166,7 +171,9 @@
   $effect(() => {
     void engine;
     void schema;
-    view?.dispatch({ effects: language.reconfigure(languageExtension()) });
+    view?.dispatch({
+      effects: [language.reconfigure(languageExtension()), semantic.reconfigure(semanticHighlighting(schema))],
+    });
   });
   // Apply setting changes to the open editor without recreating it.
   $effect(() => {
@@ -175,7 +182,8 @@
   });
 </script>
 
-<div class="sql-editor" bind:this={host}></div>
+<!-- The code scheme variables live on this element only, so the rest of the app keeps its theme. -->
+<div class="sql-editor" bind:this={host} style={codeSchemeStyle(settings.values.codeScheme)}></div>
 
 <style>
   .sql-editor {

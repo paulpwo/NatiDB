@@ -13,7 +13,7 @@ import { statementAt, type SplitOptions } from "./splitter";
 /** Keywords after which a table name is expected. */
 const TABLE_KEYWORDS = new Set(["from", "join", "update", "into", "table", "describe", "desc", "truncate"]);
 /** Words that end a FROM list or cannot be an alias. */
-const RESERVED = new Set([
+export const RESERVED = new Set([
   "where", "group", "order", "having", "limit", "offset", "on", "using", "join", "inner", "left", "right", "full",
   "outer", "cross", "natural", "union", "except", "intersect", "set", "values", "select", "from", "as", "window",
   "returning", "for", "lateral", "straight_join", "fetch", "into", "and", "or", "not",
@@ -23,7 +23,7 @@ const BOOST_TABLE_CONTEXT = 50;
 const BOOST_COLUMN = 30;
 const BOOST_TABLE = 10;
 
-interface Token {
+export interface Token {
   text: string;
   from: number;
   kind: "word" | "quoted" | "punct";
@@ -74,10 +74,20 @@ export interface TableRef {
   alias: string | null;
 }
 
+/** A table reference with the tokens it was read from, for position-aware consumers. */
+export interface TableRefSpan extends TableRef {
+  pathTokens: Token[];
+  aliasToken: Token | null;
+}
+
 /** Tables a statement reads or writes, with their aliases. */
 export function referencedTables(sql: string): TableRef[] {
-  const toks = tokenize(sql);
-  const refs: TableRef[] = [];
+  return scanTableRefs(tokenize(sql)).map(({ path, alias }) => ({ path, alias }));
+}
+
+/** Table references of an already tokenized statement, with token positions. */
+export function scanTableRefs(toks: Token[]): TableRefSpan[] {
+  const refs: TableRefSpan[] = [];
   let i = 0;
   while (i < toks.length) {
     const kw = toks[i].kind === "word" ? toks[i].text.toLowerCase() : "";
@@ -90,20 +100,24 @@ export function referencedTables(sql: string): TableRef[] {
     for (;;) {
       if (!isName(toks[i]) || (toks[i].kind === "word" && RESERVED.has(toks[i].text.toLowerCase()))) break;
       const path = [toks[i].text];
+      const pathTokens = [toks[i]];
       i++;
       while (toks[i]?.text === "." && isName(toks[i + 1])) {
         path.push(toks[i + 1].text);
+        pathTokens.push(toks[i + 1]);
         i += 2;
       }
       let alias: string | null = null;
+      let aliasToken: Token | null = null;
       if (toks[i]?.kind === "word" && toks[i].text.toLowerCase() === "as" && isName(toks[i + 1])) {
-        alias = toks[i + 1].text;
+        aliasToken = toks[i + 1];
         i += 2;
       } else if (isName(toks[i]) && !(toks[i].kind === "word" && RESERVED.has(toks[i].text.toLowerCase()))) {
-        alias = toks[i].text;
+        aliasToken = toks[i];
         i++;
       }
-      refs.push({ path, alias });
+      alias = aliasToken?.text ?? null;
+      refs.push({ path, alias, pathTokens, aliasToken });
       if (inFromList && toks[i]?.text === ",") {
         i++;
         continue;
@@ -170,6 +184,30 @@ function columnsOf(index: SchemaIndex, refs: TableRef[]): Completion[] {
   return [...seen.values()];
 }
 
+/**
+ * "x." that CodeMirror's schema source could not resolve: an alias of a schema-qualified table
+ * ("FROM natidb.orders o ... o.") or a MySQL database qualifier ("natidb."), since MySQL tables
+ * come without a schema in the completion data.
+ */
+function qualifiedFallback(
+  ctx: CompletionContext,
+  from: number,
+  index: SchemaIndex,
+  splitOptions: SplitOptions,
+): CompletionResult | null {
+  const qualifier = ctx.state.sliceDoc(Math.max(0, from - 200), from - 1).match(/([\w$]+)$/)?.[1]?.toLowerCase();
+  if (!qualifier) return null;
+  const doc = ctx.state.doc.toString();
+  const stmt = statementAt(doc, ctx.pos, splitOptions);
+  const refs = referencedTables(stmt ? doc.slice(stmt.start, Math.max(stmt.end, ctx.pos)) : doc);
+  const ref =
+    refs.find((r) => r.alias?.toLowerCase() === qualifier) ??
+    refs.find((r) => r.path[r.path.length - 1].toLowerCase() === qualifier);
+  if (ref) return { from, options: columnsOf(index, [ref]), validFor: /^[\w$]*$/ };
+  if (index.byKey.has(qualifier)) return null;
+  return { from, options: index.tables, validFor: /^[\w$]*$/ };
+}
+
 /** One completion source for the SQL editor: keywords plus schema-aware tables and columns. */
 export function sqlCompletionSource(
   dialect: SQLDialect,
@@ -186,7 +224,12 @@ export function sqlCompletionSource(
     const from = word ? word.from : ctx.pos;
     const before = ctx.state.sliceDoc(Math.max(0, from - 1), from);
     // "users." / "u." / "public." and quoted identifiers: CodeMirror's schema source resolves those.
-    if (before === "." || before === '"' || before === "`") return paths(ctx);
+    if (before === '"' || before === "`") return paths(ctx);
+    if (before === ".") {
+      const resolved = (await paths(ctx)) as CompletionResult | null;
+      if (resolved && resolved.options.length > 0) return resolved;
+      return qualifiedFallback(ctx, from, index, splitOptions) ?? resolved;
+    }
 
     const doc = ctx.state.doc.toString();
     const stmt = statementAt(doc, ctx.pos, splitOptions);
