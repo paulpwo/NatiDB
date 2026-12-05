@@ -55,7 +55,7 @@ pub(crate) fn specs(allow_samples: bool) -> Vec<ToolSpec> {
     }
     v.push(ToolSpec {
         name: "submit_queries",
-        description: "Final step: submit the read-only queries for the user to read and run. Each has a title, a description of what it does, the sql (one SELECT/WITH/SHOW/EXPLAIN statement), the tables used and the assumptions made.".into(),
+        description: "Final step: submit the queries for the user to read and run. Each has a title, a description of what it does, the sql (one SELECT/WITH/SHOW/EXPLAIN statement, or one INSERT/UPDATE/DELETE when the request asks to change data), the tables used and the assumptions made.".into(),
         schema: json!({"type":"object","properties":{
             "queries":{"type":"array","items":{"type":"object","properties":{
                 "title":{"type":"string"},"description":{"type":"string"},"sql":{"type":"string"},

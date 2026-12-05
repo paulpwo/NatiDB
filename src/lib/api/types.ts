@@ -346,6 +346,8 @@ export interface AiQuery {
   sql: string;
   tables: string[];
   assumptions: string[];
+  /** True for a data change (INSERT/UPDATE/DELETE); its header carries a warning. Never run. */
+  writes: boolean;
 }
 
 export interface AiRejectedQuery {

@@ -246,12 +246,12 @@ describe("generate", () => {
 
   it("keeps the panel open and lists rejected queries and notes", async () => {
     api.aiGenerate.mockResolvedValue(
-      result({ rejected: [{ title: "Cleanup", reason: "DELETE is not read-only" }], notes: "Assumed UTC" }),
+      result({ rejected: [{ title: "Cleanup", reason: "DROP is not allowed" }], notes: "Assumed UTC" }),
     );
     mount();
     await type("x");
     await fireEvent.click(send());
-    await screen.findByText(/1 query was dropped because it is not a single read-only query: DELETE is not read-only/);
+    await screen.findByText(/1 query was dropped because it is not allowed: DROP is not allowed/);
     expect(screen.getByText(/Assumed UTC/)).toBeTruthy();
     expect(onInsert).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();

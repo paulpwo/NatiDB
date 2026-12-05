@@ -48,7 +48,10 @@ pub(crate) fn system_prompt(engine: Engine, database: Option<&str>) -> String {
     format!(
         "You write SQL for the {} database \"{db}\" for a person who will read and run it themselves. \
 Never invent tables or columns: ground every one of them with the tools (list_tables, find_columns, describe_table). \
-Write read-only statements only (SELECT, WITH, SHOW, EXPLAIN); you cannot run anything. \
+Write read-only queries (SELECT, WITH, SHOW, EXPLAIN) unless the request asks to change data. \
+When it does, write the INSERT, UPDATE or DELETE it asks for, each limited by a WHERE clause to the rows the request names, \
+and submit before it a SELECT that previews those rows. \
+Never write schema or permission changes (CREATE, ALTER, DROP, TRUNCATE, GRANT). You cannot run anything: the person runs the SQL. \
 Write titles, descriptions and assumptions in the language of the request. \
 When a value is unknown (an enum label, a name such as a challenge title), say so in the assumptions and use a LIKE/ILIKE pattern or a clearly named placeholder. \
 Finish by calling submit_queries.",
@@ -63,12 +66,13 @@ fn finish(prompt: &str, engine: Engine, submit: Submit) -> AiResult {
     let mut rejected = Vec::new();
     for q in submit.queries {
         match validate(&q.sql, dialect) {
-            Ok(sql) => queries.push(AiQuery {
+            Ok(checked) => queries.push(AiQuery {
                 title: q.title,
                 description: q.description,
-                sql,
+                sql: checked.sql,
                 tables: q.tables,
                 assumptions: q.assumptions,
+                writes: checked.writes,
             }),
             Err(reason) => rejected.push(AiRejectedQuery {
                 title: q.title,

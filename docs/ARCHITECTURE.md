@@ -217,14 +217,14 @@ Each script remembers the connection and database (MySQL/MariaDB) or schema (Pos
 
 ## AI query assistant (odd/tasks/ai-query-assistant.md)
 
-Reads the schema of the script's bound connection and writes read-only SQL into the script. Nothing it produces is executed.
+Reads the schema of the script's bound connection and writes SQL into the script: queries, and data changes when the request asks for them. Nothing it produces is executed.
 
 - Settings (UI store, `natidb.settings`): `aiProvider` (anthropic | openai | xai | compatible), `aiModel` ("" = provider default), `aiBaseUrl` (compatible only), `aiTranscription` (openai | groq | off), `aiSampleConnections` (connection ids allowed to share sample values; empty by default).
 - Keys: OS keychain, service "NatiDB", account `ai:<keyName>` (anthropic, openai, xai, compatible, groq). Never in settings, logs, events or errors.
 - Model: anthropic defaults to `claude-opus-5-5` when `aiModel` is empty; other providers need a model id (Settings lists them with `ai_list_models`), else `ai_generate` fails with a hint.
 - Endpoints: anthropic (https://api.anthropic.com/v1/messages); openai (https://api.openai.com/v1); xai (https://api.x.ai/v1); compatible = `aiBaseUrl`. OpenAI, xAI and compatible share one OpenAI-compatible chat-completions client.
 - Agent tools (host side, metadata only): `list_tables`, `find_columns`, `describe_table`, and `sample_values` only when `allowSamples` is true (the app builds `SELECT DISTINCT` on validated identifiers, max 50 values, values truncated). The agent finishes by calling `submit_queries`.
-- Read-only gate: every submitted statement goes through the SQL lexer; only SELECT / WITH / SHOW / EXPLAIN pass, one statement per query. Anything else lands in `rejected` and never in `text`.
+- Gate: every submitted statement goes through the SQL lexer, one statement per query. Queries (SELECT / WITH / SHOW / EXPLAIN / DESCRIBE) must pass the read-only guard. Data changes (INSERT / UPDATE / DELETE / REPLACE, and a WITH holding one) pass with `AiQuery.writes = true`, and their header in `text` carries a warning that NatiDB never runs them and running them is the user's responsibility. Schema and permission changes, multiple statements, EXPLAIN over a data change and MySQL executable comments land in `rejected` and never in `text`.
 - `text`: each accepted query under a header comment (request, title, description, tables, assumptions), ready to insert at the cursor as one undoable edit.
 
 | Command | Args | Returns |

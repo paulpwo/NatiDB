@@ -1,7 +1,7 @@
 <script lang="ts">
   /*
-   * "Ask AI" panel docked over the top of a script's editor. It asks the backend for read-only SQL for the
-   * script's bound connection and hands the finished text to `onInsert`. Nothing here ever runs a query.
+   * "Ask AI" panel docked over the top of a script's editor. It asks the backend for SQL (queries, or data changes
+   * marked with a warning) for the script's bound connection and hands the finished text to `onInsert`. Nothing here ever runs a query.
    */
   import { Mic, Send, Sparkles, Square, X } from "lucide-svelte";
   import { onDestroy, onMount } from "svelte";
@@ -285,10 +285,10 @@
   {/if}
   {#if error}<p class="note" class:warn={error !== "Stopped"} role="status">{error}</p>{/if}
   {#if rejected.length === 1}
-    <p class="note warn">1 query was dropped because it is not a single read-only query: {rejected[0].reason}</p>
+    <p class="note warn">1 query was dropped because it is not allowed: {rejected[0].reason}</p>
   {:else if rejected.length > 1}
     <div class="note warn">
-      <p>{rejected.length} queries were dropped because they are not single read-only queries:</p>
+      <p>{rejected.length} queries were dropped because they are not allowed:</p>
       <ul>{#each rejected as r, i (i)}<li>{r.title}: {r.reason}</li>{/each}</ul>
     </div>
   {/if}

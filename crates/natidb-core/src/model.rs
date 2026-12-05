@@ -793,6 +793,8 @@ pub struct AiQuery {
     pub sql: String,
     pub tables: Vec<String>,
     pub assumptions: Vec<String>,
+    /// True for a data change (INSERT/UPDATE/DELETE); its header carries a warning. Never run.
+    pub writes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

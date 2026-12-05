@@ -654,16 +654,18 @@ async fn compatible_without_base_url_and_missing_keys_are_clear() {
 // ---- read-only gate ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn writes_never_reach_the_text() {
-    let bad = [
-        ("del", "DELETE FROM users"),
-        ("upd", "UPDATE users SET email = 'x'"),
+async fn data_changes_are_marked_and_never_run_other_statements_never_reach_the_text() {
+    let changes = [
+        ("del", "DELETE FROM users WHERE id = 1"),
+        ("upd", "UPDATE users SET email = 'x' WHERE id = 1"),
         ("ins", "INSERT INTO users (email) VALUES ('x')"),
-        ("drop", "DROP TABLE users"),
         (
             "with",
             "WITH a AS (SELECT 1) DELETE FROM users WHERE id IN (SELECT * FROM a)",
         ),
+    ];
+    let bad = [
+        ("drop", "DROP TABLE users"),
         ("two", "SELECT 1; DELETE FROM users"),
         ("explain_quoted", "EXPLAIN (\"analyze\") DELETE FROM users"),
         (
@@ -672,6 +674,7 @@ async fn writes_never_reach_the_text() {
         ),
     ];
     let mut list: Vec<Value> = bad.iter().map(|(t, s)| q(t, s)).collect();
+    list.extend(changes.iter().map(|(t, s)| q(t, s)));
     list.push(q("good", "SELECT id FROM users"));
     let m = mock(vec![anthropic_tool_use(vec![(
         "a",
@@ -684,8 +687,21 @@ async fn writes_never_reach_the_text() {
     let out = gen(&fx, req(&fx, "x", cfg(AiProvider::Anthropic, ""), false))
         .await
         .unwrap();
-    assert_eq!(out.queries.len(), 1);
-    assert_eq!(out.rejected.len(), 8);
+    assert_eq!(out.queries.len(), 5);
+    assert_eq!(out.queries.iter().filter(|q| q.writes).count(), 4);
+    assert_eq!(
+        out.text
+            .matches("-- WARNING: this statement changes data")
+            .count(),
+        4
+    );
+    for (_, s) in changes {
+        assert!(
+            out.text.contains(&format!("{s};")),
+            "{s} missing from the text"
+        );
+    }
+    assert_eq!(out.rejected.len(), 4);
     assert!(out.rejected.iter().all(|r| !r.reason.is_empty()));
     for (_, s) in bad {
         assert!(!out.text.contains(s), "{s} leaked into the text");

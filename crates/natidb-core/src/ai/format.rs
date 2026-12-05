@@ -3,6 +3,9 @@
 use crate::model::AiQuery;
 
 const RULE: &str = "-- ============================================================";
+/// Header lines of a data change: NatiDB never runs it, the person does, at their own risk.
+const WARNING: &str = "-- WARNING: this statement changes data. NatiDB never runs it; running it is your responsibility.\n\
+-- Check the rows it touches first (run the preview query, or try it inside a transaction you can roll back).";
 const WRAP: usize = 100;
 const REQUEST_CHARS: usize = 200;
 
@@ -63,6 +66,9 @@ pub(crate) fn render(prompt: &str, queries: &[AiQuery]) -> String {
                     &title
                 }
             ));
+            if q.writes {
+                out.push(WARNING.to_string());
+            }
             out.push(format!("-- Request: {request}"));
             for l in wrap(&comment_text(&q.description)) {
                 out.push(format!("-- {l}"));
@@ -105,7 +111,33 @@ mod tests {
             sql: sql.into(),
             tables: vec!["users".into(), "videos".into()],
             assumptions: vec!["type 'resumen' is a label".into()],
+            writes: false,
         }
+    }
+
+    #[test]
+    fn data_changes_carry_a_warning_and_reads_do_not() {
+        let mut update = q("UPDATE orders SET status = 'paid' WHERE id = 1");
+        update.writes = true;
+        let t = render("mark order 1 paid", &[q("SELECT 1"), update]);
+        let (read, write) = t
+            .split_once(
+                "
+
+",
+            )
+            .unwrap();
+        assert!(!read.contains("WARNING"));
+        assert!(
+            write.starts_with(&format!(
+                "{RULE}
+-- Recent users
+{WARNING}
+-- Request: "
+            )),
+            "{write}"
+        );
+        assert!(write.ends_with("UPDATE orders SET status = 'paid' WHERE id = 1;"));
     }
 
     #[test]
