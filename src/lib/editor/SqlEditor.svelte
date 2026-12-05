@@ -10,6 +10,7 @@
   import { Compartment, EditorState, Prec } from "@codemirror/state";
   import { drawSelection, EditorView, keymap } from "@codemirror/view";
   import { onMount } from "svelte";
+  import { blockInsertion } from "../ai/insert";
   import type { Engine } from "../api/types";
   import { createEditorSettings } from "../settings/editorConfig";
   import { settings } from "../settings/settings.svelte";
@@ -34,6 +35,8 @@
     onRunAll: (sql: string) => void;
     onCancel: () => void;
     onSave: () => void;
+    /** Cmd/Ctrl+I: open the Ask AI panel. */
+    onAskAi?: () => void;
   }
 
   let {
@@ -49,6 +52,7 @@
     onRunAll,
     onCancel,
     onSave,
+    onAskAi,
   }: Props = $props();
 
   let host: HTMLDivElement;
@@ -89,6 +93,24 @@
     return view?.state.doc.toString() ?? "";
   }
 
+  /**
+   * Inserts an assistant block at the caret as one transaction (one undo), on its own lines, nothing selected,
+   * scrolled into view. It never runs anything.
+   */
+  export function insertBlockAtCursor(text: string) {
+    if (!view) return;
+    const pos = view.state.selection.main.head;
+    const { insert, start } = blockInsertion(view.state.doc.toString(), pos, text);
+    const at = pos + start;
+    view.dispatch({
+      changes: { from: pos, insert },
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }),
+      userEvent: "input.paste",
+    });
+    view.focus();
+  }
+
   onMount(() => {
     const startPos = Math.min(cursor ?? 0, initial.length);
     let scrollFrame = 0;
@@ -112,6 +134,8 @@
                 run: (v) => (onRunAll(v.state.doc.toString()), true),
               },
               { key: "Mod-s", preventDefault: true, run: () => (onSave(), true) },
+              // Beats the default Mod-i (select parent syntax node); handled keys are prevented, so the menu does not fire twice.
+              { key: "Mod-i", run: () => (onAskAi ? (onAskAi(), true) : false) },
               { key: "Escape", run: () => (running ? (onCancel(), true) : false) },
             ]),
           ),

@@ -98,6 +98,7 @@ pub const ITEMS: &[ItemSpec] = &[
         Some("CmdOrCtrl+Shift+Enter"),
         None,
     ),
+    spec("ask-ai", "Ask AI\u{2026}", Some("CmdOrCtrl+I"), None),
     spec("help-github", "NatiDB on GitHub", None, None),
     spec("help-issue", "Report an Issue", None, None),
 ];
@@ -203,6 +204,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .copy()
         .paste()
         .select_all()
+        .separator()
+        .item(&item(app, "ask-ai")?)
         .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
@@ -269,6 +272,7 @@ mod tests {
             "query-history",
             "run-statement",
             "run-script",
+            "ask-ai",
             "help-github",
             "help-issue",
         ];
@@ -295,6 +299,14 @@ mod tests {
         assert_eq!(get("settings").accelerator, Some("CmdOrCtrl+,"));
         assert_eq!(get("close-tab").accelerator, Some("CmdOrCtrl+W"));
         assert_eq!(get("run-script").accelerator, Some("CmdOrCtrl+Shift+Enter"));
+    }
+
+    #[test]
+    fn ask_ai_is_cmd_i_on_every_platform() {
+        let get = |id| ITEMS.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(get("ask-ai").accelerator, Some("CmdOrCtrl+I"));
+        assert!(get("ask-ai").only.is_none());
+        assert!(is_custom_id("ask-ai"));
     }
 
     #[test]

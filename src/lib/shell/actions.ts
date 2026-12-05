@@ -1,5 +1,6 @@
 /* Command palette actions. Each one only calls an existing seam (dialog, theme, workspace). */
-import { Cable, CloudDownload, FolderCog, History, Monitor, Moon, PanelLeft, Palette, RefreshCw, Settings, SquareTerminal, Sun, Check } from "lucide-svelte";
+import { Cable, CloudDownload, FolderCog, History, Monitor, Moon, PanelLeft, Palette, RefreshCw, Settings, Sparkles, SquareTerminal, Sun, Check } from "lucide-svelte";
+import { askAi } from "../ai/askState.svelte";
 import type { IconComponent } from "../ui/icon";
 import { historyPanel } from "../history/panel.svelte";
 import { connectionDialog } from "../connections/dialog.svelte";
@@ -44,6 +45,17 @@ export function rootActions(): Action[] {
       },
     },
     { id: "query-history", label: "Query history", hint: "Search past statements of the active connection", shortcut: MOD + (isMac ? "⇧H" : "Shift+H"), icon: History, run: () => historyPanel.show() },
+    {
+      id: "ask-ai",
+      label: "Ask AI…",
+      hint: "Describe a query; the assistant writes read-only SQL into the script",
+      shortcut: MOD + "I",
+      icon: Sparkles,
+      run: () => {
+        const tab = workspace.active;
+        if (tab?.kind === "sql") askAi.open(tab.id);
+      },
+    },
     { id: "settings", label: "Settings…", hint: "Fonts, editor, results and updates", shortcut: MOD + ",", icon: Settings, run: () => settingsScreen.open() },
     { id: "switch-theme", label: "Switch theme…", icon: Palette, run: () => palette.show("themes") },
     {

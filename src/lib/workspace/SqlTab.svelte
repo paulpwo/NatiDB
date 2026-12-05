@@ -1,5 +1,8 @@
 <script lang="ts">
   /* One script tab: toolbar, editor, resizable split and results. */
+  import { Sparkles } from "lucide-svelte";
+  import AskPanel from "../ai/AskPanel.svelte";
+  import { askAi } from "../ai/askState.svelte";
   import EngineIcon from "../connections/EngineIcon.svelte";
   import { loadCompletionSchema, toSqlSchema } from "../editor/completion";
   import { Select } from "../ui";
@@ -168,6 +171,9 @@
     <button class="btn" disabled={runner.running} onclick={() => run(editor?.scriptText() ?? "")} title="Run script (Cmd/Ctrl+Shift+Enter)">
       Run script
     </button>
+    <button class="btn" onclick={() => askAi.open(tab.id)} title="Ask AI to write queries (Cmd/Ctrl+I)">
+      <Sparkles size={13} />Ask AI
+    </button>
     {#if runner.running}
       <button class="btn stop" onclick={() => void runner.cancel()} title="Stop (Esc)">Stop</button>
     {/if}
@@ -196,7 +202,17 @@
         onRunAll={run}
         onCancel={() => void runner.cancel()}
         onSave={() => void workspace.saveNow(tab.id)}
+        onAskAi={() => askAi.open(tab.id)}
       />
+      {/if}
+      {#if askAi.openTabId === tab.id}
+        <AskPanel
+          tabId={tab.id}
+          {connection}
+          database={database ?? null}
+          onInsert={(text) => editor?.insertBlockAtCursor(text)}
+          onClose={() => askAi.close()}
+        />
       {/if}
     </div>
     <!-- Focusable separator: the ARIA window-splitter pattern. -->
@@ -256,6 +272,9 @@
     font-size: 12px;
   }
   .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     height: 26px;
     padding: 0 12px;
     border: 1px solid var(--border);
@@ -302,6 +321,9 @@
   .results {
     min-height: 0;
     overflow: hidden;
+  }
+  .editor {
+    position: relative;
   }
   .split {
     background: var(--border);

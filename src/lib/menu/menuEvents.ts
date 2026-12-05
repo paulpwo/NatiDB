@@ -3,6 +3,7 @@
  * Each id maps to the action the command palette already uses, or to the same store call the in-app shortcut makes.
  */
 import { pickExternalScript } from "../api/files";
+import { askAi } from "../ai/askState.svelte";
 import { historyPanel } from "../history/panel.svelte";
 import { rootActions } from "../shell/actions";
 import { palette } from "../shell/palette.svelte";
@@ -48,6 +49,11 @@ const HANDLERS: Record<string, () => void | Promise<void>> = {
   "query-history": () => historyPanel.toggle(),
   "run-statement": () => editorFor(workspace.activeId)?.runStatement(),
   "run-script": () => editorFor(workspace.activeId)?.runScript(),
+  // Opens the Ask AI panel on the active script tab; other tab kinds have no editor to write into.
+  "ask-ai": () => {
+    const tab = workspace.active;
+    if (tab?.kind === "sql") askAi.open(tab.id);
+  },
   "help-github": async () => void (await openExternal(REPO_URL)),
   "help-issue": async () => void (await openExternal(ISSUE_URL)),
 };
