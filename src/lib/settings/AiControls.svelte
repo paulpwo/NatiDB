@@ -28,6 +28,8 @@
   const hasKey = $derived(aiKeys.presence[keyName]);
   // An OpenAI-compatible endpoint (Ollama) needs no key, so its calls are never gated on one.
   const canCall = $derived(hasKey || provider === "compatible");
+  // Redis has no tables to sample, so only SQL connections get a switch.
+  const sqlConnections = $derived(sessions.connections.filter((c) => c.engine !== "redis"));
 
   // --- key rows -----------------------------------------------------------------------------
   let keyDraft = $state("");
@@ -189,7 +191,7 @@
   </div>
 {:else if def.key === "aiSampleConnections"}
   <div class="samples">
-    {#each sessions.connections as c (c.id)}
+    {#each sqlConnections as c (c.id)}
       <label class="sample">
         <span class="dot" style:background={c.color ?? "var(--fg-subtle)"}></span>
         <span class="name">{c.name}</span>
@@ -202,7 +204,7 @@
         />
       </label>
     {:else}
-      <span class="status">No saved connections yet.</span>
+      <span class="status">No SQL connections yet.</span>
     {/each}
   </div>
 {/if}

@@ -193,6 +193,23 @@ describe("AI section", () => {
     expect(settings.values.aiSampleConnections).toEqual(["c2"]);
   });
 
+  it("sample switches list only SQL connections, never Redis", async () => {
+    sessions.connections = [
+      { id: "c1", name: "Prod", color: null, engine: "mysql" },
+      { id: "r1", name: "Cache", color: null, engine: "redis" },
+    ] as never;
+    await openAi();
+    expect(screen.getByRole("switch", { name: /Prod/ })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: /Cache/ })).toBeNull();
+  });
+
+  it("sample values say so when there is no SQL connection", async () => {
+    sessions.connections = [{ id: "r1", name: "Cache", color: null, engine: "redis" }] as never;
+    await openAi();
+    expect(screen.queryByRole("switch", { name: /Cache/ })).toBeNull();
+    expect(screen.getByText("No SQL connections yet.")).toBeTruthy();
+  });
+
   it("section reset restores the AI defaults", async () => {
     await openAi();
     settings.set("aiProvider", "xai");
