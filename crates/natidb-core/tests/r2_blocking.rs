@@ -90,10 +90,12 @@ async fn r2_4_prepare_edits_reads_the_store_off_the_runtime_thread() {
 async fn r2_4_redis_pem_files_are_read_off_the_runtime_thread() {
     let tmp = tempfile::tempdir().unwrap();
     let ca = tmp.path().join("ca.pem");
+    // The stall is much longer than the threshold: a PEM read on the runtime thread shows up as
+    // >= 1500 ms, while unrelated one-off TLS setup on slow CI runners (seen at ~400 ms) does not fail.
     slow_fifo(
         &ca,
         b"not a certificate".to_vec(),
-        Duration::from_millis(800),
+        Duration::from_millis(1500),
     );
     let mut cfg = common_t7::base("r2-redis", Engine::Redis, "127.0.0.1", 1);
     cfg.tls.mode = TlsMode::Require;
@@ -109,7 +111,7 @@ async fn r2_4_redis_pem_files_are_read_off_the_runtime_thread() {
     ))
     .await;
     assert!(res.is_err());
-    assert!(gap < 300, "the runtime thread was blocked for {gap} ms");
+    assert!(gap < 1000, "the runtime thread was blocked for {gap} ms");
 }
 
 #[tokio::test(flavor = "current_thread")]
