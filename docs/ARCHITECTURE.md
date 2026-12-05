@@ -234,5 +234,5 @@ Reads the schema of the script's bound connection and writes read-only SQL into 
 | `ai_list_models` | `config: AiConfig` | `string[]` model ids offered for that key |
 | `ai_test` | `config: AiConfig` | `AiTestResult` |
 | `ai_generate` | `request: AiGenerateRequest` | `AiResult`; emits `ai-progress` (`AiProgress`) while it works |
-| `ai_cancel` | `requestId: string` | - (the pending `ai_generate` rejects with code `cancelled`) |
+| `ai_cancel` | `requestId: string` | - (the pending `ai_generate` rejects with code `cancelled`; an unknown or finished id is a no-op) |
 | `ai_transcribe` | `request: AiTranscribeRequest` | transcript `string` |

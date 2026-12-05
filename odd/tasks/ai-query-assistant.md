@@ -12,11 +12,11 @@ Objective: an assistant in the script editor that reads the bound connection's s
 - S8 Footprint (from L1): no heavy SDKs; one Rust HTTP client for every provider; no local models.
 
 ## Tasks
-- T0 Shared contract (model.rs + types.ts AI types, src/lib/api/ai.ts, settings keys in schema.ts, ARCHITECTURE section). Route: inline (parent). Status: done.
-- T1+T2 (unit A) S2 S3 S5-keys S6 S7-backend S8 Rust core + Tauri commands: keychain AI keys, provider clients (Anthropic Messages; one OpenAI-compatible client for OpenAI/xAI/compatible), agent loop with metadata tools, sample tool, read-only validator, transcription, cancel, progress events, mic permission. Route: delegated writer (sonnet), parallel. Risk: items 2, 6.
-- T1 (unit C) S5 S6-toggle settings section "AI": provider, model list, base URL, keys, test key, transcription, sample opt-in per connection. Route: delegated writer (sonnet), parallel.
-- T3+T4 (unit D) S1 S4 S7-UI editor "Ask AI" button + Cmd+I + panel, progress, insertion with undo, voice recording. Route: delegated writer (sonnet), parallel.
-- J Seam check, then blind dual judges (jd-judge-a/b), fix round, re-judge. Route: workflow.
+- T0 Shared contract (model.rs + types.ts AI types, src/lib/api/ai.ts, settings keys in schema.ts, ARCHITECTURE section). Route: inline (parent). Status: done (ddd3329).
+- T1+T2 (unit A) S2 S3 S5-keys S6 S7-backend S8 Rust core + Tauri commands: keychain AI keys, provider clients (Anthropic Messages; one OpenAI-compatible client for OpenAI/xAI/compatible), agent loop with metadata tools, sample tool, read-only validator, transcription, cancel, progress events, mic permission. Route: delegated writer (sonnet), parallel. Risk: items 2, 6. Status: done (820e14f).
+- T1 (unit C) S5 S6-toggle settings section "AI": provider, model list, base URL, keys, test key, transcription, sample opt-in per connection. Route: delegated writer (sonnet), parallel. Status: done (16d6dde).
+- T3+T4 (unit D) S1 S4 S7-UI editor "Ask AI" button + Cmd+I + panel, progress, insertion with undo, voice recording. Route: delegated writer (sonnet), parallel. Status: done (dde1885).
+- J Seam check, then blind dual judges (jd-judge-a/b), fix round, re-judge. Route: workflow wf_962e904b-12f. Status: done: judges 12 + 8 findings, 12 confirmed (2 critical: EXPLAIN ("analyze") bypass of the read-only gate; assistant SQL on the editor connection), fixed with regression tests; round 1 found 1 new critical (read_meta_rows not cancel-safe), fixed in round 2; 0 open.
 - T5 S2 QA in the QA build against demo data with both example requests, release 0.2.0. Route: inline (parent).
 
 ## Log
@@ -24,3 +24,5 @@ Objective: an assistant in the script editor that reads the bound connection's s
 - L2 (2026-12-05) Decisions: data "Estructura + muestras"; voice "API de transcripción"; providers "Los 3 + compatible"; space "Solo los 39 GB huérfanos" (deleted ~/Documents/NatiDB-worktrees; df freed ~10 GB because of APFS clones; disk was at 94%, now 36 GB free).
 - L3 (2026-12-05, verbatim): "Dale, arranca, si es posible con todo en paralelo, un workflow de agentes, no de Git. Con la máxima cantidad de subagentes que necesites, todos programando con Opus, con Sonnet, perdón. Luego lo pasas por jueces y haces el QA. me avisa cuando necesites una API key y me abres la aplicación donde tenga que meterla."
 - L4 Route: 3 parallel writers (units A, C, D) with disjoint surfaces in the same tree (writer reason: parallelism), then seam check and judges in one workflow.
+- L5 (2026-12-05) Workflow result: writers A, C, D done; seam gate green; judges A/B blind, 2 fix rounds, 0 open. Writers A and C did not observe RED first for most tests (reported honestly). Parent follow-ups: sql::guard made pub(crate) and the #[path] duplicate removed; palette "Ask AI…" action and settingsScreen.open("ai") deep link (RED observed, then GREEN). Gate: cargo fmt/clippy/test --workspace ok, NATIDB_IT ai tests ok (27), pnpm check 0 errors, pnpm test 687 passed, pnpm build ok.
+- L6 Next: T5 QA in the QA build with a real key from the user.
