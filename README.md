@@ -1,8 +1,14 @@
-# NatiDB
+<p align="center">
+  <img src="docs/brand/natidb.svg" alt="NatiDB logo" width="128">
+</p>
+
+<h1 align="center">NatiDB</h1>
+
+<p align="center">A fast, low-memory database client for MySQL, MariaDB, PostgreSQL, SQLite and Redis.</p>
 
 A fast, low-memory database client with a native Rust core and a light web UI. Think DBeaver's workflow without the wait: it opens in about 0.4 seconds, idles around 120 MB and ships as a single 11.7 MB binary.
 
-![Query results](docs/screenshots/query-results.png)
+![NatiDB editor with the Graphite code colors and query results](docs/screenshots/editor-results.png)
 
 ## Features
 
@@ -12,7 +18,9 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 - **TLS modes** for the engines that support them.
 - **OS keychain secrets:** passwords and passphrases never touch `connections.json`, logs or the UI.
 - **`.sql` scripts that reopen exactly as you left them:** real files, with cursor, scroll position and tabs restored on every launch.
-- **Schema-aware autocomplete**: table names right after FROM/JOIN/UPDATE/INTO, the columns of the tables the statement uses (by name or alias) in SELECT, WHERE, ON and SET, and `table.` / `alias.` / `schema.` paths. "Refresh schema" reloads it after DDL.
+- **Each script remembers its connection and database:** two pickers in the editor toolbar (connection, then database or schema), so a develop script and a production script can sit side by side. Tabs show the connection name in its color.
+- **Schema-aware autocomplete**: table names right after FROM/JOIN/UPDATE/INTO, the columns of the tables the statement uses (by name or alias) in SELECT, WHERE, ON and SET, and `table.` / `alias.` / `schema.` paths, also for database-qualified tables. The visible script connects on its own (like DBeaver), so suggestions work before the first run. "Refresh schema" reloads it after DDL.
+- **Code colors**: tables, columns, aliases and schemas get their own colors, not just keywords. Pick "Graphite" (dark gray, classic SQL IDE look) or "Paper" in Settings > Editor > Code colors, or let the code follow the app theme.
 - **Lazy table paging and a virtualized grid:** opening a table loads the first page only and fetches more as you scroll, so a 150k-row result keeps the DOM at a few dozen rows.
 - **Inline edits with a reviewed SQL preview:** double-click a cell, change it, and confirm the generated statement before anything is saved.
 - **Read-only connections, enforced** by the engine layer rather than by the UI.
@@ -22,9 +30,11 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 - **Native menu** (NatiDB, File, Edit, View, Window, Help): Settings… (Cmd/Ctrl+,), Check for Updates…, New Connection…, Open Script… and the editor actions, each with its shortcut. On Windows and Linux Settings… is under File.
 - **Command palette** (Cmd/Ctrl+K) for connections, scripts, themes and actions.
 
-| Table viewer | Editor |
+| Autocomplete | New connection |
 |---|---|
-| ![Table viewer](docs/screenshots/table-viewer.png) | ![Editor](docs/screenshots/editor.png) |
+| ![Column suggestions for an alias of a database-qualified table](docs/screenshots/autocomplete.png) | ![Step-by-step connection dialog with engine cards](docs/screenshots/connection-stepper.png) |
+| **Table viewer** | **Editor and results** |
+| ![Table viewer with lazy paging and the results toolbar](docs/screenshots/table-viewer.png) | ![Script bound to a connection and database, Graphite code colors](docs/screenshots/editor-results.png) |
 
 All screenshots use fake demo data.
 
