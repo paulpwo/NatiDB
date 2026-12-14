@@ -4,12 +4,12 @@
   import { toAppError } from "../api/invoke";
   import { describeTable } from "../api/meta";
   import { applyTableEdits, previewTableEdits } from "../api/query";
-  import type { DbObjectRef } from "../api/types";
+  import type { DbObjectRef, Engine } from "../api/types";
   import { sessions } from "../state/sessions.svelte";
   import EditBar from "../workspace/EditBar.svelte";
   import { editability, PendingEdits } from "../workspace/edits";
   import type { QueryRunner, ResultView } from "../workspace/runner.svelte";
-  import { mapResultColumns, objectRefFor, parseSelectTarget } from "../workspace/selectTarget";
+  import { contextMovedBefore, mapResultColumns, objectRefFor, parseSelectTarget } from "../workspace/selectTarget";
   import { confirmAsk } from "../ui/confirm.svelte";
   import { AutoRefresh } from "./autoRefresh";
   import ResultGrid from "./ResultGrid.svelte";
@@ -84,7 +84,13 @@
     editTarget = null;
     if (a?.kind !== "rows" || !run?.connectionId) return;
     const columns = a.source.columns;
-    const parsed = parseSelectTarget(a.sql);
+    let known: { engine: Engine } | undefined;
+    try {
+      known = sessions.connectionById(run.connectionId);
+    } catch {
+      known = undefined;
+    }
+    const parsed = parseSelectTarget(a.sql, known?.engine);
     if (!parsed.ok) {
       editHint = parsed.reason;
       return;
@@ -92,6 +98,13 @@
     const mapping = mapResultColumns(parsed.target, columns);
     if (!mapping.ok) {
       editHint = mapping.reason;
+      return;
+    }
+    // An earlier USE / SET in the same run may have moved the context the SELECT resolved its
+    // unqualified table in, while the edit would target the script's database: not provable.
+    if (!parsed.target.qualifier && contextMovedBefore(run.sql, a.sql, known?.engine)) {
+      editHint =
+        "Read-only: an earlier statement in this run (USE, SET, ...) may have changed the current database or schema, so the table cannot be identified.";
       return;
     }
     try {

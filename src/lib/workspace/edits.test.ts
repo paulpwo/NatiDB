@@ -278,3 +278,21 @@ describe("per-column editability (script results)", () => {
     expect(p.build().updates[0].set).toEqual([{ column: "Note", value: "x" }]);
   });
 });
+
+describe("setCell on a column that cannot be edited", () => {
+  it("is a no-op: nothing is pending and a record-view or shortcut edit cannot write the wrong column", () => {
+    const p = new PendingEdits(
+      [
+        { name: "id", typeName: "int" },
+        { name: "b", typeName: "text" },
+      ],
+      [0],
+      [true, false],
+    );
+    p.setCell(0, 1, "x", [1, "orig"]);
+    expect(p.count).toBe(0);
+    expect(p.build().updates).toEqual([]);
+    p.setCell(0, 0, 5, [1, "orig"]);
+    expect(p.count).toBe(1);
+  });
+});

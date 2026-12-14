@@ -235,12 +235,12 @@ impl SqlClient {
         Ok(SqlClient {
             engine: config.engine,
             version,
-            default_db,
+            default_db: default_db.clone(),
             read_only: config.read_only,
             tx,
             meta,
             cursor,
-            table_cache: table_cache::TableCache::default(),
+            table_cache: table_cache::TableCache::new(default_db),
         })
     }
 
@@ -302,6 +302,14 @@ impl SqlClient {
                 return Ok(vec![StatementResult::Error { sql, message }]);
             }
         }
+        // Anything but plain reads may be DDL: what the table cache describes can now be stale.
+        // Cleared before and after, so a description read while the script ran is not kept either.
+        let mutates = split_statements(sql, self.dialect())
+            .iter()
+            .any(|s| !table_cache::is_plain_read(&s.text));
+        if mutates {
+            self.table_cache.clear();
+        }
         let (reply, rx) = oneshot::channel();
         let cmd = Cmd::Execute {
             sql: sql.to_string(),
@@ -312,7 +320,11 @@ impl SqlClient {
             reply,
         };
         self.tx.send(cmd).await.map_err(|_| closed())?;
-        rx.await.map_err(|_| closed())?
+        let results = rx.await.map_err(|_| closed())?;
+        if mutates {
+            self.table_cache.clear();
+        }
+        results
     }
 
     pub async fn fetch_page(&self, query_id: &str, page_size: u32) -> CoreResult<Page> {
@@ -357,8 +369,10 @@ impl SqlClient {
 
     /// Reads the table from the server and refreshes the edit cache with the result.
     pub async fn describe_table(&self, object: DbObjectRef) -> CoreResult<TableInfo> {
+        let generation = self.table_cache.generation();
         let info = self.describe_table_uncached(object.clone()).await?;
-        self.table_cache.store(&object, info.clone());
+        self.table_cache
+            .store_if_current(generation, &object, info.clone());
         Ok(info)
     }
 

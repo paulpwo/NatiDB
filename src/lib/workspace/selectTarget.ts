@@ -6,6 +6,7 @@
  * DISTINCT, WITH, aggregates) is rejected with a reason, so an unknown shape is never editable.
  */
 import type { Column, DbObjectRef, Engine } from "../api/types";
+import { optionsFor, splitStatements } from "../editor/splitter";
 
 export interface Ident {
   name: string;
@@ -30,8 +31,13 @@ interface Tok {
   v: string;
 }
 
-function tokenize(sql: string): Tok[] {
+/** MySQL-family servers: a double-quoted word is a string literal, not an identifier. */
+const isMysqlFamily = (engine?: Engine) => engine === "mysql" || engine === "mariadb";
+
+/** `hinted`: a `/*!` or `/*+` comment was seen; MySQL executes (or acts on) its content. */
+function tokenize(sql: string, engine?: Engine): { toks: Tok[]; hinted: boolean } {
   const out: Tok[] = [];
+  let hinted = false;
   let i = 0;
   const n = sql.length;
   while (i < n) {
@@ -40,6 +46,7 @@ function tokenize(sql: string): Tok[] {
     else if (ch === "-" && sql[i + 1] === "-") {
       while (i < n && sql[i] !== "\n") i++;
     } else if (ch === "/" && sql[i + 1] === "*") {
+      if (sql[i + 2] === "!" || sql[i + 2] === "+") hinted = true;
       const end = sql.indexOf("*/", i + 2);
       i = end < 0 ? n : end + 2;
     } else if (ch === "'" || ch === '"' || ch === "`") {
@@ -56,7 +63,8 @@ function tokenize(sql: string): Tok[] {
         }
         text += sql[j++];
       }
-      out.push({ t: ch === "'" ? "str" : "ident", v: text });
+      const literal = ch === "'" || (ch === '"' && isMysqlFamily(engine));
+      out.push({ t: literal ? "str" : "ident", v: text });
       i = j + 1;
     } else if (/[A-Za-z_]/.test(ch)) {
       let j = i + 1;
@@ -73,7 +81,7 @@ function tokenize(sql: string): Tok[] {
       i++;
     }
   }
-  return out;
+  return { toks: out, hinted };
 }
 
 const isWord = (tok: Tok | undefined, ...words: string[]) =>
@@ -98,11 +106,13 @@ const TAIL = ["where", "order", "limit", "offset", "fetch", "for", "lock", "wind
 
 const no = (what: string): ParseResult => ({ ok: false, reason: `Read-only: ${what} cannot be edited.` });
 
-export function parseSelectTarget(sql: string): ParseResult {
-  let toks = tokenize(sql);
+export function parseSelectTarget(sql: string, engine?: Engine): ParseResult {
+  const lexed = tokenize(sql, engine);
+  let toks = lexed.toks;
   while (isPunct(toks[toks.length - 1], ";")) toks = toks.slice(0, -1);
   if (isWord(toks[0], "with")) return no("WITH queries");
   if (!isWord(toks[0], "select")) return { ok: false, reason: null };
+  if (lexed.hinted) return no("a statement with optimizer or versioned comments");
   if (toks.some((t) => isPunct(t, ";"))) return no("a script with several statements");
 
   for (let i = 1; i < toks.length; i++) {
@@ -225,4 +235,30 @@ export function objectRefFor(engine: Engine, target: SelectTarget, scriptDatabas
   }
   if (engine === "postgres") return { database: null, schema: qualifier ?? scriptDatabase ?? null, name };
   return { database: null, schema: qualifier, name };
+}
+
+/** A statement that can change which database or schema unqualified names resolve to. */
+function movesContext(sql: string): boolean {
+  const first = /^[A-Za-z_]+/.exec(sql.trim())?.[0].toLowerCase();
+  return first === "use" || first === "set" || first === "reset" || first === "discard" || /\bset_config\s*\(/i.test(sql);
+}
+
+/**
+ * Whether a statement of `script` before `statement` (the one whose result is shown) may have
+ * moved the connection's current database or schema (USE, SET, RESET, DISCARD, set_config), so
+ * an unqualified table name no longer means what the script's database says. When the statement
+ * cannot be found in the script, every statement counts as "before".
+ */
+export function contextMovedBefore(script: string, statement: string, engine?: Engine): boolean {
+  const norm = (s: string) => s.trim().replace(/;+\s*$/, "").trim();
+  const ranges = splitStatements(script, optionsFor(engine));
+  const want = norm(statement);
+  let at = ranges.length;
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    if (norm(ranges[i].text) === want) {
+      at = i;
+      break;
+    }
+  }
+  return ranges.slice(0, at).some((r) => movesContext(r.text));
 }

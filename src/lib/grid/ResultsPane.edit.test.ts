@@ -1,5 +1,5 @@
 /* Script results: a single-table SELECT that includes the primary key is editable like a table tab. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cell, Column, ColumnInfo, StatementResult } from "../api/types";
 
@@ -149,5 +149,49 @@ describe("editable script results", () => {
     expect(await screen.findByText("Read-only connection: editing is disabled.")).toBeTruthy();
     expect(describeTable).not.toHaveBeenCalled();
     expect(await typeInto(container, 0, 1, "x")).toBe(false);
+  });
+});
+
+describe("a run that moves the current database or schema", () => {
+  async function ranScript(script: string, stmt: string, engine: "mysql" | "postgres" = "mysql") {
+    conn.engine = engine;
+    api.execute.mockResolvedValue(result(stmt, idNote, data));
+    const runner = new QueryRunner();
+    const view = render(ResultsPane, { props: { runner } });
+    await runner.run("c1", script, "shop");
+    await waitFor(() => expect(cell(view.container, 0, 0)).toBeTruthy());
+    return view;
+  }
+
+  it("USE before an unqualified SELECT makes the result read-only with a reason", async () => {
+    const { container } = await ranScript("USE other; SELECT * FROM t", "SELECT * FROM t");
+    expect(await screen.findByText(/earlier statement .* current database or schema/i)).toBeTruthy();
+    expect(describeTable).not.toHaveBeenCalled();
+    expect(await typeInto(container, 0, 1, "x")).toBe(false);
+  });
+
+  it("SET search_path, set_config and RESET also count on Postgres", async () => {
+    for (const pre of ["SET search_path TO other", "select set_config('search_path','other',false)", "RESET search_path", "DISCARD ALL"]) {
+      cleanup();
+      vi.mocked(describeTable).mockClear();
+      const { container } = await ranScript(`${pre}; select * from t`, "select * from t", "postgres");
+      await waitFor(() => expect(screen.getByText(/current database or schema/i)).toBeTruthy());
+      expect(describeTable).not.toHaveBeenCalled();
+      expect(await typeInto(container, 0, 1, "x")).toBe(false);
+    }
+  });
+
+  it("a qualified table is still editable after a USE, and a USE after the SELECT does not matter", async () => {
+    const a = await ranScript("USE other; SELECT * FROM shop.t", "SELECT * FROM shop.t");
+    await waitFor(() => expect(describeTable).toHaveBeenCalled());
+    expect(describeTable).toHaveBeenCalledWith("s-c1", { database: "shop", schema: null, name: "t" });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Add row" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(await typeInto(a.container, 0, 1, "x")).toBe(true);
+    cleanup();
+    vi.mocked(describeTable).mockClear();
+    const b = await ranScript("SELECT * FROM t; USE other", "SELECT * FROM t");
+    await waitFor(() => expect(describeTable).toHaveBeenCalledWith("s-c1", { database: "shop", schema: null, name: "t" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Add row" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(await typeInto(b.container, 0, 1, "x")).toBe(true);
   });
 });

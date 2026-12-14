@@ -127,3 +127,42 @@ describe("objectRefFor", () => {
     expect(objectRefFor("sqlite", ok("select * from t"), "ignored")).toEqual({ database: null, schema: null, name: "t" });
   });
 });
+
+describe("column mapping and engine-specific syntax (verifier findings)", () => {
+  const cols = (...names: string[]) => names.map((name) => ({ name, typeName: "text" }));
+  const tgt = (sql: string, engine?: "mysql" | "postgres" | "sqlite" | "mariadb") => {
+    const r = parseSelectTarget(sql, engine);
+    if (!r.ok) throw new Error("rejected: " + r.reason);
+    return r.target;
+  };
+
+  it("swapped aliases never map to a table column", () => {
+    const m = mapResultColumns(tgt("select id, a as b, b as a from t"), cols("id", "b", "a"));
+    expect(m).toEqual({ ok: true, names: ["id", null, null] });
+  });
+
+  it("on MySQL and MariaDB a double-quoted word is a string literal, not a column", () => {
+    for (const engine of ["mysql", "mariadb"] as const) {
+      const m = mapResultColumns(tgt('select "id", name from t', engine), cols("id", "name"));
+      expect(m).toEqual({ ok: true, names: [null, "name"] });
+    }
+    const r = parseSelectTarget('select id from "t"', "mysql");
+    expect(r.ok).toBe(false);
+  });
+
+  it("on Postgres and SQLite a double-quoted word is still an identifier", () => {
+    for (const engine of ["postgres", "sqlite"] as const) {
+      const m = mapResultColumns(tgt('select "id", name from t', engine), cols("id", "name"));
+      expect(m).toEqual({ ok: true, names: ["id", "name"] });
+    }
+    expect(tgt('select * from "Items"', "postgres").table).toEqual({ name: "Items", quoted: true });
+  });
+
+  it("versioned and optimizer comments are executed by MySQL, so the statement is rejected", () => {
+    expect(parseSelectTarget("select t.id, t.name from t /*! join u on u.id = t.id */", "mysql").ok).toBe(false);
+    expect(parseSelectTarget("select /*+ NO_INDEX(t) */ id from t", "mysql").ok).toBe(false);
+    expect(parseSelectTarget("select /*!40001 SQL_NO_CACHE */ id from t", "mariadb").ok).toBe(false);
+    // An ordinary comment is still skipped.
+    expect(parseSelectTarget("select id /* the key */ from t", "mysql").ok).toBe(true);
+  });
+});

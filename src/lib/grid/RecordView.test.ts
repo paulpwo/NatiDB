@@ -135,3 +135,20 @@ describe("RecordView (S3)", () => {
     expect(view.container.querySelector("[data-field]")).toBeNull();
   });
 });
+
+describe("RecordView with a per-column mask (script results)", () => {
+  it("a column that is not a plain table column is read-only: nothing is written and no NULL toggle", async () => {
+    const source = new ResultSource("q", cols, { rows: rows.map((r) => [...r]), done: true, truncated: false });
+    const pending = new PendingEdits(cols, [0], [true, false, false]);
+    const view = render(RecordView, { source, row: 0, engine: "postgres", editing: { pending, onSave: vi.fn() } });
+    await tick();
+    const field = (n: string) => view.container.querySelector<HTMLInputElement>(`[data-field="${n}"]`)!;
+    expect(field("note").readOnly).toBe(true);
+    expect(field("id").readOnly).toBe(false);
+    await fireEvent.input(field("note"), { target: { value: "hacked" } });
+    await fireEvent.change(field("note"), { target: { value: "hacked" } });
+    await tick();
+    expect(pending.count).toBe(0);
+    expect(view.container.querySelector("button[aria-label='Set note to NULL']")).toBeNull();
+  });
+});

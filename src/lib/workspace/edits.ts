@@ -69,6 +69,8 @@ export class PendingEdits {
 
   /** Sets a loaded cell; setting it back to the original value removes the change. */
   setCell(r: number, c: number, value: Cell, row: Cell[]): void {
+    // A column that is not a plain table column (script results) is never written.
+    if (!this.canEdit(c)) return;
     let change = this.updates.get(r);
     if (same(value, row[c])) {
       change?.cells.delete(c);

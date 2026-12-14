@@ -84,7 +84,7 @@
   const original = (c: number): Cell => current?.[c] ?? null;
   const shown = (c: number): Cell => (void tick, pend && current ? pend.valueAt(row, c, original(c)) : original(c));
   const blockedReason = (c: number) => editBlockReason(source.columns[c], original(c), source.truncated, engine);
-  const editable = (c: number) => !!pend && !!current && !deleted && !blockedReason(c);
+  const editable = (c: number) => !!pend && pend.canEdit(c) && !!current && !deleted && !blockedReason(c);
   const changed = (c: number) => (void tick, !!pend?.isChanged(row, c));
   const useArea = (c: number) => {
     const v = original(c);
