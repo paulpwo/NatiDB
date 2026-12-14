@@ -8,6 +8,7 @@
   import StatusBar from "./lib/shell/StatusBar.svelte";
   import { listenMenu, ownedByMenu } from "./lib/menu";
   import { SettingsScreen, applySettings, settingsScreen } from "./lib/settings";
+  import { isZoomKey, zoom } from "./lib/settings/zoom";
   import { sessions } from "./lib/state/sessions.svelte";
   import { workspace } from "./lib/state/workspace.svelte";
   import { theme } from "./lib/theme";
@@ -67,6 +68,13 @@
     // On desktop the menu accelerators own Cmd/Ctrl+K and Cmd/Ctrl+B.
     if (ownedByMenu(e)) return;
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return;
+    // Zoom: Cmd/Ctrl + plus, minus, zero (the menu owns Cmd+= / Cmd+- / Cmd+0 on desktop; + and the numpad stay here).
+    const dir = isZoomKey(e);
+    if (dir) {
+      zoom(dir);
+      e.preventDefault();
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === "k") palette.toggle();
     else if (key === "b") shell.toggleSidebar();

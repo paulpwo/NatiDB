@@ -12,6 +12,7 @@ import { toast } from "../ui/toast.svelte";
 import { editorFor } from "./editorBridge";
 import { ISSUE_URL, REPO_URL, openExternal } from "./external";
 import { inDesktopShell } from "./ownership";
+import { zoom } from "../settings/zoom";
 
 export const MENU_EVENT = "menu";
 
@@ -54,6 +55,9 @@ const HANDLERS: Record<string, () => void | Promise<void>> = {
     const tab = workspace.active;
     if (tab?.kind === "sql") askAi.open(tab.id);
   },
+  "zoom-in": () => zoom("in"),
+  "zoom-out": () => zoom("out"),
+  "zoom-reset": () => zoom("reset"),
   "help-github": async () => void (await openExternal(REPO_URL)),
   "help-issue": async () => void (await openExternal(ISSUE_URL)),
 };

@@ -99,6 +99,9 @@ pub const ITEMS: &[ItemSpec] = &[
         None,
     ),
     spec("ask-ai", "Ask AI\u{2026}", Some("CmdOrCtrl+I"), None),
+    spec("zoom-in", "Zoom In", Some("CmdOrCtrl+="), None),
+    spec("zoom-out", "Zoom Out", Some("CmdOrCtrl+-"), None),
+    spec("zoom-reset", "Actual Size", Some("CmdOrCtrl+0"), None),
     spec("help-github", "NatiDB on GitHub", None, None),
     spec("help-issue", "Report an Issue", None, None),
 ];
@@ -216,6 +219,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "run-statement")?)
         .item(&item(app, "run-script")?)
         .separator()
+        .item(&item(app, "zoom-in")?)
+        .item(&item(app, "zoom-out")?)
+        .item(&item(app, "zoom-reset")?)
+        .separator()
         .fullscreen()
         .build()?;
 
@@ -273,6 +280,9 @@ mod tests {
             "run-statement",
             "run-script",
             "ask-ai",
+            "zoom-in",
+            "zoom-out",
+            "zoom-reset",
             "help-github",
             "help-issue",
         ];
@@ -307,6 +317,17 @@ mod tests {
         assert_eq!(get("ask-ai").accelerator, Some("CmdOrCtrl+I"));
         assert!(get("ask-ai").only.is_none());
         assert!(is_custom_id("ask-ai"));
+    }
+
+    #[test]
+    fn zoom_uses_cmd_plus_minus_zero_on_every_platform() {
+        let get = |id| ITEMS.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(get("zoom-in").accelerator, Some("CmdOrCtrl+="));
+        assert_eq!(get("zoom-out").accelerator, Some("CmdOrCtrl+-"));
+        assert_eq!(get("zoom-reset").accelerator, Some("CmdOrCtrl+0"));
+        for id in ["zoom-in", "zoom-out", "zoom-reset"] {
+            assert!(get(id).only.is_none());
+        }
     }
 
     #[test]

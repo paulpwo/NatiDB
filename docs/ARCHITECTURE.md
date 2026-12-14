@@ -195,6 +195,7 @@ Event contract: every custom item emits the Tauri event `menu` with the item id 
 | `toggle-sidebar` | CmdOrCtrl+B | palette action `toggle-sidebar` |
 | `query-history` | CmdOrCtrl+Shift+H | toggle the history panel |
 | `run-statement` / `run-script` | CmdOrCtrl+Enter / +Shift+Enter | the active SQL tab's editor, through `editorBridge` |
+| `zoom-in` / `zoom-out` / `zoom-reset` | CmdOrCtrl+= / CmdOrCtrl+- / CmdOrCtrl+0 | step the UI, editor and grid font sizes together by 1px within their ranges, or restore the defaults (`src/lib/settings/zoom.ts`); Cmd/Ctrl + `+` (Shift+=) and the numpad keys are handled in-app |
 | `help-github` / `help-issue` | | open the repository / new-issue page |
 
 No double handling: in the desktop shell (`window.__TAURI_INTERNALS__` present) the menu accelerator is the only owner of the shared shortcuts. `ownedByMenu(event)` (`src/lib/menu/ownership.ts`) is true for them there, and the in-app handlers (App, Workspace, HistoryPanel and the CodeMirror keymap) ignore or swallow those events. In a plain browser the in-app handlers keep the keys.

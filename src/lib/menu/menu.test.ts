@@ -15,6 +15,7 @@ import { updates } from "../updater/updates";
 import { registerEditor } from "./editorBridge";
 import { openExternal, isAllowedExternalUrl } from "./external";
 import { dispatchMenu } from "./menuEvents";
+import { settings } from "../settings/settings.svelte";
 import { ownedByMenu } from "./ownership";
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
@@ -107,6 +108,19 @@ describe("menu id dispatch", () => {
     expect(opener.openUrl).toHaveBeenLastCalledWith("https://github.com/paulpwo/NatiDB/issues/new");
   });
 
+  it("zoom-in, zoom-out and zoom-reset step every font size together", async () => {
+    settings.reset("appearance");
+    const ui = settings.values.uiFontSize;
+    await dispatchMenu("zoom-in");
+    expect(settings.values.uiFontSize).toBe(ui + 1);
+    expect(settings.values.gridFontSize).toBe(14);
+    await dispatchMenu("zoom-out");
+    await dispatchMenu("zoom-out");
+    expect(settings.values.uiFontSize).toBe(ui - 1);
+    await dispatchMenu("zoom-reset");
+    expect(settings.values.uiFontSize).toBe(ui);
+  });
+
   it("unknown ids are ignored", async () => {
     await expect(dispatchMenu("nope")).resolves.toBeUndefined();
   });
@@ -139,6 +153,9 @@ describe("shortcut ownership (no double fire)", () => {
     { key: "Enter", ctrlKey: true },
     { key: "Enter", ctrlKey: true, shiftKey: true },
     { key: "H", ctrlKey: true, shiftKey: true },
+    { key: "=", metaKey: true },
+    { key: "-", ctrlKey: true },
+    { key: "0", metaKey: true },
   ];
 
   it("on desktop the menu owns every shared shortcut", () => {
@@ -175,6 +192,25 @@ describe("in-app handlers", () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     window.dispatchEvent(key({ key: "w", ctrlKey: true }));
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cmd/Ctrl + plus and minus zoom in the browser build; on desktop Cmd+= and Cmd+- belong to the menu but Cmd+Shift+= (+) stays in-app", async () => {
+    vi.doMock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+    const { render } = await import("@testing-library/svelte");
+    const { default: App } = await import("../../App.svelte");
+    settings.reset("appearance");
+    const ui = settings.values.uiFontSize;
+    render(App);
+    window.dispatchEvent(key({ key: "+", ctrlKey: true, shiftKey: true }));
+    expect(settings.values.uiFontSize).toBe(ui + 1);
+    window.dispatchEvent(key({ key: "-", metaKey: true }));
+    expect(settings.values.uiFontSize).toBe(ui);
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    window.dispatchEvent(key({ key: "-", metaKey: true }));
+    expect(settings.values.uiFontSize).toBe(ui);
+    window.dispatchEvent(key({ key: "+", metaKey: true, shiftKey: true }));
+    expect(settings.values.uiFontSize).toBe(ui + 1);
+    settings.reset("appearance");
   });
 
   it("Ctrl+B toggles the sidebar once in the browser build and not at all when the menu owns it", async () => {

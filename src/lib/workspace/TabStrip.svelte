@@ -1,7 +1,7 @@
 <script lang="ts">
   /* Tab strip: connection stripe, dirty dot, close, middle-click close, drag reorder. */
   import { sessions } from "../state/sessions.svelte";
-  import { workspace } from "../state/workspace.svelte";
+  import { workspace, type WorkspaceTab } from "../state/workspace.svelte";
 
   let { onNew }: { onNew: () => void } = $props();
 
@@ -14,6 +14,18 @@
 
   function connectionName(connectionId: string | null): string | undefined {
     return sessions.connectionById(connectionId)?.name;
+  }
+
+  /** Database (and schema) a table tab was opened from, so the same table from two databases can be told apart. */
+  function originOf(tab: WorkspaceTab): string | undefined {
+    if (tab.kind !== "table" || !tab.object) return undefined;
+    const { database, schema } = tab.object;
+    return [database, schema].filter(Boolean).join(".") || undefined;
+  }
+
+  function tooltipOf(tab: WorkspaceTab): string {
+    if (tab.kind !== "table") return tab.path ?? tab.title;
+    return [connectionName(tab.connectionId), originOf(tab), tab.title].filter(Boolean).join(" › ");
   }
 
   function drop(to: number) {
@@ -45,7 +57,7 @@
       aria-selected={tab.id === workspace.activeId}
       draggable="true"
       style:--tab-color={colorOf(tab.connectionId) ?? "transparent"}
-      title={tab.path ?? tab.title}
+      title={tooltipOf(tab)}
       onclick={() => workspace.activate(tab.id)}
       onkeydown={(e) => keyNav(e, i)}
       onmousedown={(e) => e.button === 1 && e.preventDefault()}
@@ -67,10 +79,13 @@
       ondragend={() => (dragFrom = dragOver = null)}
     >
       <span class="kind">{tab.kind === "table" ? "▦" : tab.kind === "redis" ? "◆" : ""}</span>
-      {#if tab.kind === "sql" && connectionName(tab.connectionId)}
+      {#if connectionName(tab.connectionId)}
         <span class="conn" data-testid="tab-connection" style:color={colorOf(tab.connectionId)}>{connectionName(tab.connectionId)}</span>
       {/if}
       <span class="title">{tab.title}</span>
+      {#if originOf(tab)}
+        <span class="db" data-testid="tab-database">{originOf(tab)}</span>
+      {/if}
       {#if tab.saveError}
         <span class="dirty err" title={tab.saveError} aria-label="Save failed"></span>
       {:else if tab.dirty}
@@ -106,7 +121,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: 220px;
+    max-width: 300px;
     padding: 0 8px 0 14px;
     color: var(--fg-muted);
     border-right: 1px solid var(--border);
@@ -154,6 +169,14 @@
   .title {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .db {
+    flex: none;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    color: var(--fg-muted);
   }
   .dirty {
     flex: none;

@@ -13,7 +13,7 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 ## Features
 
 - **Engines:** MySQL, MariaDB, PostgreSQL, SQLite and Redis.
-- **Many connections at once**, each with its own color, organized in folders. A step-by-step dialog (engine cards, connection, security, appearance) creates them, and failed tests show the full error with a hint when a port speaks another protocol.
+- **Many connections at once**, each with its own color, organized in folders you can create (empty ones too), rename, color and delete from the sidebar. A step-by-step dialog (engine cards, connection, security, appearance) creates them, and failed tests show the full error with a hint when a port speaks another protocol.
 - **SSH tunnels** with password, key or agent authentication and host-key pinning.
 - **TLS modes** for the engines that support them.
 - **OS keychain secrets:** passwords and passphrases never touch `connections.json`, logs or the UI.
@@ -28,7 +28,7 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 - **7 built-in themes**, including the modern "Nebula" (night blue with the logo's lavender accent), plus your own JSON themes.
 - **Settings screen**: font sizes and families, grid density, editor behavior (tab size, wrap, line numbers, autosave delay), results (fetch size, NULL text, date format) and updates, applied live and searchable.
 - **Ask AI** (Cmd/Ctrl+I): describe the query you need and the assistant writes SQL into the script for the connection and database the script is bound to. It only writes text and never runs anything. Every statement must be one query (SELECT, WITH, SHOW, EXPLAIN or DESCRIBE) or, when you ask to change data, one INSERT, UPDATE or DELETE, which arrives with a preview query and a warning that running it is your responsibility; schema and permission changes are refused. Providers: Anthropic, OpenAI, xAI and any OpenAI-compatible endpoint such as Ollama (no key needed). API keys are kept in the OS keychain, never in settings. **Sample values** are off by default and enabled per connection in Settings > AI; when on, the assistant can ask for up to 50 distinct values of a column, and those values are sent to the third-party provider. **Voice notes** record from the microphone and are transcribed through OpenAI or Groq (using that service's key) into the prompt for you to review before sending.
-- **Native menu** (NatiDB, File, Edit, View, Window, Help): Settings… (Cmd/Ctrl+,), Check for Updates…, New Connection…, Open Script… and the editor actions, each with its shortcut. On Windows and Linux Settings… is under File.
+- **Native menu** (NatiDB, File, Edit, View, Window, Help): Settings… (Cmd/Ctrl+,), Check for Updates…, New Connection…, Open Script…, the editor actions and Zoom In / Zoom Out / Actual Size (Cmd/Ctrl + plus, minus, 0: scales the UI, editor and grid text together), each with its shortcut. On Windows and Linux Settings… is under File.
 - **Command palette** (Cmd/Ctrl+K) for connections, scripts, themes and actions.
 
 | Autocomplete | New connection |

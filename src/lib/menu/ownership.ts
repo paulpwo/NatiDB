@@ -8,7 +8,7 @@ export function inDesktopShell(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-const PLAIN = new Set(["k", "b", "t", "s", "w", "o", "enter", ","]);
+const PLAIN = new Set(["k", "b", "t", "s", "w", "o", "enter", ",", "=", "-", "0"]);
 const SHIFTED = new Set(["h", "enter", "n"]);
 
 /** True when the keydown is a menu accelerator that the native menu already handles. */

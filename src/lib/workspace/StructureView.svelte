@@ -4,6 +4,7 @@
   import { describeTable } from "../api/meta";
   import type { DbObjectRef, TableInfo } from "../api/types";
   import { sessions } from "../state/sessions.svelte";
+  import { highlightSql } from "../editor/highlightSql";
 
   let { connectionId, object }: { connectionId: string; object: DbObjectRef } = $props();
 
@@ -26,6 +27,8 @@
   $effect(() => {
     void load();
   });
+
+  const ddlSpans = $derived(info?.ddl ? highlightSql(info.ddl, sessions.connectionById(connectionId)?.engine) : []);
 </script>
 
 <div class="structure">
@@ -73,7 +76,7 @@
 
     {#if info.ddl}
       <h3>DDL</h3>
-      <pre class="ddl">{info.ddl}</pre>
+      <pre class="ddl" data-testid="ddl">{#each ddlSpans as s, i (i)}{#if s.cls}<span class={s.cls}>{s.text}</span>{:else}{s.text}{/if}{/each}</pre>
     {/if}
   {/if}
 </div>
@@ -129,5 +132,31 @@
     font-family: var(--font-mono);
     font-size: 12.5px;
     line-height: 1.55;
+  }
+  .ddl :global(.tok-keyword) {
+    color: var(--syn-keyword);
+    font-weight: var(--syn-keyword-weight, normal);
+  }
+  .ddl :global(.tok-ident) {
+    color: var(--syn-column);
+  }
+  .ddl :global(.tok-string) {
+    color: var(--syn-string);
+  }
+  .ddl :global(.tok-number) {
+    color: var(--syn-number);
+  }
+  .ddl :global(.tok-comment) {
+    color: var(--syn-comment);
+    font-style: italic;
+  }
+  .ddl :global(.tok-type) {
+    color: var(--syn-type);
+  }
+  .ddl :global(.tok-function) {
+    color: var(--syn-function);
+  }
+  .ddl :global(.tok-operator) {
+    color: var(--syn-operator);
   }
 </style>

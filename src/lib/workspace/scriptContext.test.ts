@@ -137,7 +137,20 @@ describe("toolbar pickers", () => {
 });
 
 describe("tab title", () => {
-  it("shows the connection name in its color before the script name on SQL tabs only", () => {
+  it("shows the connection and database on table tabs so the same table from two databases can be told apart", () => {
+    workspace.tabs = [
+      { id: "b", kind: "table", title: "users", connectionId: "prod", object: { database: "main", schema: null, name: "users" }, dirty: false },
+      { id: "c", kind: "table", title: "users", connectionId: "pg", object: { database: "warehouse", schema: "sales", name: "users" }, dirty: false },
+    ];
+    workspace.activeId = "b";
+    render(TabStrip, { onNew: () => {} });
+    expect(screen.getAllByTestId("tab-connection").map((n) => n.textContent)).toEqual(["talent-prod", "analytics"]);
+    expect(screen.getAllByTestId("tab-database").map((n) => n.textContent)).toEqual(["main", "warehouse.sales"]);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs[0].getAttribute("title")).toBe("talent-prod › main › users");
+  });
+
+  it("shows the connection name in its color before the script name on SQL tabs", () => {
     workspace.tabs = [
       { id: "a", kind: "sql", title: "Script-1", connectionId: "prod", path: "/s/a.sql", dirty: false },
       { id: "b", kind: "table", title: "users", connectionId: "prod", dirty: false },
@@ -145,7 +158,8 @@ describe("tab title", () => {
     workspace.activeId = "a";
     render(TabStrip, { onNew: () => {} });
     const names = screen.getAllByTestId("tab-connection");
-    expect(names).toHaveLength(1);
+    expect(names).toHaveLength(2);
+    expect(screen.queryAllByTestId("tab-database")).toHaveLength(0);
     expect(names[0].textContent).toBe("talent-prod");
     expect(names[0].style.color).not.toBe("");
     expect(names[0].nextElementSibling?.textContent).toBe("Script-1");
