@@ -23,7 +23,7 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
 - T4 S4+S6 tab origin label and DDL highlighting — route: inline — done (92a593f)
 - T6 S8 sidebar folders: create, rename, color — route: delegated (parallel units) — done (463548c)
 - T7 S9 Cmd/Ctrl +/- font zoom — route: inline — done (92a593f)
-- T5 S7 version bump, merge, tag, release, cargo clean — route: inline — in progress (0.3.0)
+- T5 S7 version bump, merge, tag, release, cargo clean — route: inline — done (5a84d8f, v0.3.0 published)
 
 ## Log
 
@@ -40,3 +40,4 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
   - 463548c feat(ui): create, rename, color and delete sidebar folders
   - 8d95f0c feat(ui): edit single-table SELECT results, record view and accent Save
   - f4ed892 feat(core): open the save dialog at once and cache table info for edits
+- L9 (2026-12-14) v0.3.0 tagged and published as latest; latest.json serves 0.3.0. CI macOS job was cancelled because no hosted runner was acquired (infra), rerun requested; ubuntu CI and all release builds passed. cargo clean freed 13.5 GiB.
