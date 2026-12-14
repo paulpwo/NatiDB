@@ -17,13 +17,13 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
 
 ## Tasks
 
-- T1 S1 editable SELECT results — route: delegated (writer reason: parallel units) — pending
-- T2 S2 instant save dialog + cached table info — route: delegated (parallel units) — pending
-- T3 S3+S5 record view and accent Save button — route: delegated (parallel units) — pending
-- T4 S4+S6 tab origin label and DDL highlighting — route: inline — pending
-- T6 S8 sidebar folders: create, rename, color — route: delegated (parallel units) — pending
-- T7 S9 Cmd/Ctrl +/- font zoom — route: inline — pending
-- T5 S7 version bump, merge, tag, release, cargo clean — route: inline — pending
+- T1 S1 editable SELECT results — route: delegated (writer reason: parallel units) — done (8d95f0c, fix in latest fix commit)
+- T2 S2 instant save dialog + cached table info — route: delegated (parallel units) — done (f4ed892, fix commit)
+- T3 S3+S5 record view and accent Save button — route: delegated (parallel units) — done (8d95f0c)
+- T4 S4+S6 tab origin label and DDL highlighting — route: inline — done (92a593f)
+- T6 S8 sidebar folders: create, rename, color — route: delegated (parallel units) — done (463548c)
+- T7 S9 Cmd/Ctrl +/- font zoom — route: inline — done (92a593f)
+- T5 S7 version bump, merge, tag, release, cargo clean — route: inline — in progress (0.3.0)
 
 ## Log
 
@@ -33,3 +33,10 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
 - L5 (2026-12-14) "También había olvidado decirte que en la sidebar debería tener una opción para crear carpetas y cambiarles el color de las carpetas y cambiarles el nombre."
 - L6 (2026-12-14) "Y también olvidé decirte que normalmente en las aplicaciones cuando uno presiona Command y el símbolo más aumenta la fuente y comando y el símbolo menos disminuye la fuente. Obviamente si es Windows es control o si es Linux es control más, así sucesivamente. Eso también debería funcionar."
 - L4 Explorer findings: script ResultsPane never passes `editing` to ResultGrid and Column carries no origin table; save latency comes from preview_table_edits re-running describe_table (4 serial queries on MySQL) + table_engine before the dialog opens (EditBar.save awaits loadPreview); TabStrip shows the connection only for kind "sql"; IconButton has no accent state.
+- L7 Verification: pnpm check 0 errors; vitest 796 passed; cargo fmt/clippy -D warnings/test --workspace green. Independent verifier (items 1 data writes, 4 cache concurrency) found B1 unmapped columns writable via record view/set-NULL, B2 stale cache after DDL + load/invalidate race, B3 USE/SET earlier in the script, A1 MySQL "x" strings, A2 /*! */ comments; one correction batch fixed all with regression tests; recheck green. RDD off (global), no native review.
+- L8 Commits:
+  - 497628e fix(ui,core): never write unmapped columns and drop stale table info
+  - 92a593f feat(ui): table tab origin, highlighted DDL and Cmd/Ctrl +/- zoom
+  - 463548c feat(ui): create, rename, color and delete sidebar folders
+  - 8d95f0c feat(ui): edit single-table SELECT results, record view and accent Save
+  - f4ed892 feat(core): open the save dialog at once and cache table info for edits
