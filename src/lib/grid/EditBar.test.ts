@@ -1,5 +1,6 @@
 /* The save flow behind the toolbar's Save button: preview first, apply only on Confirm. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import EditBar from "../workspace/EditBar.svelte";
 
@@ -58,14 +59,49 @@ describe("EditBar save flow", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("reports a preview failure through the bindable error without opening the dialog", async () => {
+  it("shows a preview failure inside the dialog and keeps Confirm disabled", async () => {
     const loadPreview = vi.fn(async () => {
       throw new Error("table has no primary key");
     });
-    const error = vi.fn();
-    const view = render(EditBar, { props: { count: 1, loadPreview, onConfirm: vi.fn(), get error() { return null; }, set error(v: string | null) { error(v); } } });
+    const onConfirm = vi.fn(async () => null);
+    const view = render(EditBar, { props: { count: 1, loadPreview, onConfirm } });
     await (view.component as unknown as { save: () => Promise<void> }).save();
-    await waitFor(() => expect(error).toHaveBeenLastCalledWith("table has no primary key"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("table has no primary key"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("opens the dialog before the preview resolves, with Confirm disabled until it arrives", async () => {
+    let resolve!: (s: string[]) => void;
+    const loadPreview = vi.fn(() => new Promise<string[]>((r) => (resolve = r)));
+    const onConfirm = vi.fn(async () => null);
+    const view = render(EditBar, { props: { count: 2, loadPreview, onConfirm } });
+    const pending = (view.component as unknown as { save: () => Promise<void> }).save();
+    await tick();
+    // The preview is still pending, yet the dialog is already on screen.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/loading/i);
+    const confirm = screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    resolve(statements);
+    await pending;
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(screen.getByRole("dialog").textContent).toContain(statements[0]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("Cancel while the preview loads closes the dialog and ignores the late result", async () => {
+    let resolve!: (s: string[]) => void;
+    const loadPreview = vi.fn(() => new Promise<string[]>((r) => (resolve = r)));
+    const view = render(EditBar, { props: { count: 1, loadPreview, onConfirm: vi.fn(async () => null) } });
+    const pending = (view.component as unknown as { save: () => Promise<void> }).save();
+    await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    resolve(statements);
+    await pending;
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

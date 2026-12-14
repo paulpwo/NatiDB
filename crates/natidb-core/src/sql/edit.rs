@@ -439,13 +439,20 @@ impl Core {
                 "{READ_ONLY_PREFIX} blocked table edits; editing is disabled on this connection"
             )));
         }
-        let info = client.describe_table(object.clone()).await?;
+        let info = client
+            .table_cache
+            .info_or_load(object, || client.describe_table(object.clone()))
+            .await?;
         let stmts = build(client.engine, object, &info, edits)?;
         let non_transactional = match client.meta.as_ref() {
             Meta::Mysql { pool, .. } => {
-                match super::mysql::table_engine(pool, object.database.as_deref(), &object.name)
-                    .await?
-                {
+                let engine = client
+                    .table_cache
+                    .engine_or_load(object, || {
+                        super::mysql::table_engine(pool, object.database.as_deref(), &object.name)
+                    })
+                    .await?;
+                match engine {
                     Some(e) if !is_transactional_engine(&e) => Some(e),
                     _ => None,
                 }
@@ -463,7 +470,12 @@ impl Core {
         edits: TableEdits,
     ) -> CoreResult<ApplyResult> {
         let (client, stmts, non_tx) = self.prepare_edits(session_id, &object, &edits).await?;
-        client.apply_statements(&stmts, &non_tx).await
+        let result = client.apply_statements(&stmts, &non_tx).await;
+        // A failure may mean the cached table description is stale: describe again next time.
+        if !matches!(&result, Ok(r) if r.ok) {
+            client.table_cache.invalidate(&object);
+        }
+        result
     }
 
     /// The statements `apply_table_edits` would run, values rendered inline for review.

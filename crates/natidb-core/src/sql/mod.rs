@@ -13,6 +13,7 @@ mod mysql;
 mod postgres;
 pub mod split;
 mod sqlite;
+mod table_cache;
 mod table_page;
 pub mod value;
 
@@ -115,6 +116,8 @@ pub struct SqlClient {
     tx: mpsc::Sender<Cmd>,
     meta: Arc<Meta>,
     cursor: SharedCursor,
+    /// What table edits need to know about a table; see `table_cache`.
+    table_cache: table_cache::TableCache,
 }
 
 fn closed() -> CoreError {
@@ -237,6 +240,7 @@ impl SqlClient {
             tx,
             meta,
             cursor,
+            table_cache: table_cache::TableCache::default(),
         })
     }
 
@@ -351,7 +355,14 @@ impl SqlClient {
         }
     }
 
+    /// Reads the table from the server and refreshes the edit cache with the result.
     pub async fn describe_table(&self, object: DbObjectRef) -> CoreResult<TableInfo> {
+        let info = self.describe_table_uncached(object.clone()).await?;
+        self.table_cache.store(&object, info.clone());
+        Ok(info)
+    }
+
+    async fn describe_table_uncached(&self, object: DbObjectRef) -> CoreResult<TableInfo> {
         match self.meta.as_ref() {
             Meta::Mysql { pool, .. } => {
                 let mariadb = self.engine == Engine::Mariadb || self.version.contains("MariaDB");
