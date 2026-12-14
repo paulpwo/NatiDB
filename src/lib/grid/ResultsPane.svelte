@@ -1,12 +1,21 @@
 <script lang="ts">
   /* Result tabs (Rows / Affected / Error), the grid and the results toolbar with its status line. */
-  import { onDestroy } from "svelte";
-  import type { QueryRunner } from "../workspace/runner.svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { toAppError } from "../api/invoke";
+  import { describeTable } from "../api/meta";
+  import { applyTableEdits, previewTableEdits } from "../api/query";
+  import type { DbObjectRef } from "../api/types";
+  import { sessions } from "../state/sessions.svelte";
+  import EditBar from "../workspace/EditBar.svelte";
+  import { editability, PendingEdits } from "../workspace/edits";
+  import type { QueryRunner, ResultView } from "../workspace/runner.svelte";
+  import { mapResultColumns, objectRefFor, parseSelectTarget } from "../workspace/selectTarget";
   import { confirmAsk } from "../ui/confirm.svelte";
   import { AutoRefresh } from "./autoRefresh";
   import ResultGrid from "./ResultGrid.svelte";
   import ResultsToolbar, { type StatusNote } from "./ResultsToolbar.svelte";
   import {
+    duplicateValues,
     formatStatusLine,
     isReadQuery,
     navState,
@@ -29,6 +38,8 @@
   const source = $derived(active?.kind === "rows" ? active.source : null);
 
   let grid = $state<ResultGrid>();
+  /* Record (form) view toggle, shared by the toolbar button and the grid. */
+  let recordMode = $state(false);
   let selectedCount = $state(0);
   // The toolbar field and the settings screen share one value (the toolbar's own storage key is synced first).
   settings.syncExternal();
@@ -41,6 +52,138 @@
   let autoSeconds = $state(0);
   let fetchingAll = $state(false);
   let docVisible = $state(typeof document === "undefined" || document.visibilityState !== "hidden");
+
+  // Inline editing of a single-table SELECT: the statement text names the table, its description
+  // says whether the rows can be told apart, and the saved edits go through the table commands.
+  let pending = $state.raw<PendingEdits | null>(null);
+  let pendingCount = $state(0);
+  let editHint = $state<string | null>(null);
+  let blockedHint = $state<string | null>(null);
+  let bar = $state<EditBar>();
+  let saving = $state(false);
+  let saveError = $state<string | null>(null);
+  let editTarget: { object: DbObjectRef; connectionId: string; database?: string; sql: string } | null = null;
+  let prepSeq = 0;
+  const editing = $derived(pending ? { pending, onSave: () => void bar?.save() } : null);
+  const engine = $derived.by(() => {
+    try {
+      return sessions.connectionById?.(runner.lastRun?.connectionId)?.engine;
+    } catch {
+      return undefined;
+    }
+  });
+
+  /** Works out whether the result `a` can be edited; sets `pending` or the reason it cannot. */
+  async function prepareEditing(a: ResultView | undefined, run: typeof runner.lastRun) {
+    const mine = ++prepSeq;
+    pending = null;
+    pendingCount = 0;
+    editHint = null;
+    blockedHint = null;
+    saveError = null;
+    editTarget = null;
+    if (a?.kind !== "rows" || !run?.connectionId) return;
+    const columns = a.source.columns;
+    const parsed = parseSelectTarget(a.sql);
+    if (!parsed.ok) {
+      editHint = parsed.reason;
+      return;
+    }
+    const mapping = mapResultColumns(parsed.target, columns);
+    if (!mapping.ok) {
+      editHint = mapping.reason;
+      return;
+    }
+    try {
+      const conn = sessions.connectionById(run.connectionId);
+      if (!conn) throw new Error("unknown connection");
+      if (conn.readOnly) {
+        editHint = editability(null, columns, true).reason;
+        return;
+      }
+      const object = objectRefFor(conn.engine, parsed.target, run.database);
+      const session = await sessions.ensureSession(run.connectionId);
+      const info = await describeTable(session.sessionId, object);
+      if (mine !== prepSeq) return;
+      const e = editability(info, columns, false, mapping.names);
+      editHint = e.reason;
+      if (!e.editable) return;
+      const named = columns.map((c, i) => ({ ...c, name: e.columnNames?.[i] ?? c.name }));
+      const next = new PendingEdits(named, e.pkIndexes, e.editableColumns ?? null);
+      next.subscribe(() => (pendingCount = next.count));
+      editTarget = { object, connectionId: run.connectionId, database: run.database, sql: a.sql };
+      pending = next;
+    } catch {
+      if (mine === prepSeq) editHint = "Read-only: table details are not available.";
+    }
+  }
+  $effect(() => {
+    const a = active;
+    const run = runner.lastRun;
+    untrack(() => void prepareEditing(a, run));
+  });
+
+  async function previewEdits(): Promise<string[]> {
+    if (!pending || !editTarget) return [];
+    const session = await sessions.ensureSession(editTarget.connectionId);
+    return previewTableEdits(session.sessionId, editTarget.object, pending.build());
+  }
+
+  /** Applies the confirmed changes; resolves to an error message, or null when saved. */
+  async function applyEdits(): Promise<string | null> {
+    const p = pending;
+    const t = editTarget;
+    if (!p || !t) return null;
+    saving = true;
+    try {
+      const session = await sessions.ensureSession(t.connectionId);
+      const result = await applyTableEdits(session.sessionId, t.object, p.build());
+      if (!result.ok && result.failure) {
+        const f = result.failure;
+        // Non-transactional engine: the first `applied` statements stay saved; keep the rest pending.
+        if (/statements before (?:this one|it) stay saved/i.test(f.message)) {
+          const saved = p.dropApplied(f.applied);
+          return (
+            `Statement ${f.index + 1} failed: ${f.message}\n${f.statement}\n` +
+            `${saved} change${saved === 1 ? "" : "s"} saved, ${p.count} still pending. Run the statement again to see the saved values.`
+          );
+        }
+        return `Statement ${f.index + 1} failed and nothing was saved: ${f.message}\n${f.statement}`;
+      }
+    } catch (e) {
+      return e instanceof Error ? e.message : toAppError(e).message;
+    } finally {
+      saving = false;
+    }
+    p.clear();
+    // Read the statement again so the grid shows what the server stored.
+    await runner.run(t.connectionId, t.sql, t.database);
+    return null;
+  }
+
+  function duplicateRow() {
+    const r = grid?.selectedRows()[0];
+    const row = r === undefined ? undefined : source?.rows[r];
+    if (!pending || r === undefined || !row || !source) return;
+    const current = row.map((v, c) => pending!.valueAt(r, c, v));
+    pending.addRowWith(duplicateValues(current, source.columns, pending.pkIndexes, engine));
+  }
+
+  const needPending = "Save or discard the pending changes first.";
+  function selectResult(i: number) {
+    if (pendingCount > 0 && i !== runner.activeIndex) {
+      saveError = needPending;
+      return;
+    }
+    runner.activeIndex = i;
+  }
+  function refresh() {
+    if (pendingCount > 0) {
+      saveError = needPending;
+      return;
+    }
+    void runner.rerun();
+  }
 
   function label(kind: string, i: number): string {
     return `${i + 1} ${kind === "rows" ? "Rows" : kind === "affected" ? "Affected" : "Error"}`;
@@ -63,7 +206,8 @@
   // Auto-refresh re-runs the last script; it waits while a run is in flight and while the tab is hidden.
   const auto = new AutoRefresh({
     run: () => runner.rerun(),
-    canRun: () => !runner.running && !!runner.lastRun && isReadQuery(runner.lastRun.sql),
+    canRun: () =>
+      !runner.running && !saving && pendingCount === 0 && !grid?.isEditing() && !!runner.lastRun && isReadQuery(runner.lastRun.sql),
   });
   $effect(() => auto.setActive(visible && docVisible));
   const onVisibility = () => (docVisible = document.visibilityState !== "hidden");
@@ -102,7 +246,14 @@
     settings.set("fetchSize", n);
   }
 
-  const rowActions = $derived(rowActionStates({ kind: "sql", editable: false, reason: null, selectedRows: selectedCount, busy: false }));
+  const rowActions = $derived.by(() => {
+    if (!pending) return rowActionStates({ kind: "sql", editable: false, reason: null, selectedRows: selectedCount, busy: false });
+    const states = rowActionStates({ kind: "table", editable: true, reason: null, selectedRows: selectedCount, busy: runner.running || saving });
+    // A new row writes table columns by name: it needs every result column to be one.
+    if (pending.editable?.every(Boolean) ?? true) return states;
+    const off = { disabled: true, reason: "Adding rows needs every result column to be a plain table column." };
+    return { ...states, add: off, duplicate: off };
+  });
   const nav = $derived(
     navState({
       kind: "sql",
@@ -136,6 +287,8 @@
     const out: StatusNote[] = [];
     if (source?.truncated) out.push({ text: "truncated values", title: "Values over 64 KiB are cut", warn: true });
     if (source?.error) out.push({ text: source.error, warn: true });
+    if (editHint) out.push({ text: editHint, title: "Why this result cannot be edited" });
+    if (blockedHint) out.push({ text: blockedHint });
     return out;
   });
 </script>
@@ -151,7 +304,7 @@
           role="tab"
           aria-selected={i === runner.activeIndex}
           title={r.sql}
-          onclick={() => (runner.activeIndex = i)}
+          onclick={() => selectResult(i)}
         >
           {label(r.kind, i)}
           <span class="sql">{snippet(r.sql)}</span>
@@ -167,7 +320,15 @@
       <p class="note">{placeholder}</p>
     {:else if active.kind === "rows"}
       {#key active.id}
-        <ResultGrid bind:this={grid} source={active.source} onSelection={(n) => (selectedCount = n)} />
+        <ResultGrid
+                bind:recordMode
+          bind:this={grid}
+          source={active.source}
+          {editing}
+          {engine}
+          onBlocked={(r) => (blockedHint = r)}
+          onSelection={(n) => (selectedCount = n)}
+        />
       {/key}
     {:else if active.kind === "affected"}
       <p class="note ok"><strong>{active.rowsAffected.toLocaleString()}</strong> row{active.rowsAffected === 1 ? "" : "s"} affected</p>
@@ -177,18 +338,24 @@
   </div>
 
   <ResultsToolbar
-    kind="sql"
+    bind:recordMode
+    kind={pending ? "table" : "sql"}
     {source}
     refreshing={runner.running}
-    onRefresh={() => void runner.rerun()}
+    onRefresh={refresh}
+    {pendingCount}
+    {saving}
+    {saveError}
+    onSave={() => void bar?.save()}
+    onCancelChanges={() => pending?.clear()}
     autoRefresh={autoSeconds}
     autoRefreshBlocked={autoBlocked}
     onAutoRefresh={setAuto}
     {rowActions}
-    onEdit={() => {}}
-    onAdd={() => {}}
-    onDuplicate={() => {}}
-    onDelete={() => {}}
+    onEdit={() => grid?.editSelected()}
+    onAdd={() => pending?.addRow()}
+    onDuplicate={duplicateRow}
+    onDelete={() => grid?.deleteSelected()}
     {nav}
     onNav={(a) => void navigate(a)}
     {fetchSize}
@@ -198,6 +365,8 @@
     {statusLine}
     {notes}
   />
+
+  <EditBar bind:this={bar} count={pendingCount} loadPreview={previewEdits} onConfirm={applyEdits} bind:error={saveError} />
 </section>
 
 <style>

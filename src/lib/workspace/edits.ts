@@ -25,11 +25,20 @@ export class PendingEdits {
   newRows: (Cell | undefined)[][] = [];
   private listeners = new Set<() => void>();
 
-  /** `pkIndexes` are the primary key columns' positions in `columns`. */
+  /**
+   * `pkIndexes` are the primary key columns' positions in `columns`. `editable` is an optional
+   * per-column mask (script results: only plain table columns can be edited); null allows all.
+   */
   constructor(
     readonly columns: Column[],
     readonly pkIndexes: number[],
+    readonly editable: boolean[] | null = null,
   ) {}
+
+  /** Whether result column `c` may be edited. */
+  canEdit(c: number): boolean {
+    return this.editable ? !!this.editable[c] : true;
+  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -186,16 +195,44 @@ export interface Editability {
   pkIndexes: number[];
   /** Why the grid is read-only; null when editable. */
   reason: string | null;
+  /** Per result column: may it be edited? Null when every column can (a table tab). */
+  editableColumns?: boolean[] | null;
+  /** Result column names spelled as the table spells them; set only with a column map. */
+  columnNames?: string[] | null;
 }
 
-/** Decides whether a table's result can be edited and where its primary key sits in the result. */
-export function editability(info: TableInfo | null, columns: Column[], readOnly: boolean): Editability {
+/**
+ * Decides whether a table's result can be edited and where its primary key sits in the result.
+ * `mapped` (script results) names the table column behind each result column, null where there is
+ * none; then only mapped columns are editable and the key is looked up through the map.
+ */
+export function editability(
+  info: TableInfo | null,
+  columns: Column[],
+  readOnly: boolean,
+  mapped?: (string | null)[],
+): Editability {
   const no = (reason: string): Editability => ({ editable: false, pkIndexes: [], reason });
   if (readOnly) return no("Read-only connection: editing is disabled.");
   if (!info) return no("Read-only: table details are not available.");
   const pk = info.columns.filter((c) => c.primaryKey).map((c) => c.name);
   if (pk.length === 0) return no("Read-only: this table has no primary key, so rows cannot be told apart.");
-  const pkIndexes = pk.map((name) => columns.findIndex((c) => c.name === name));
+  if (!mapped) {
+    const pkIndexes = pk.map((name) => columns.findIndex((c) => c.name === name));
+    if (pkIndexes.includes(-1)) return no("Read-only: the result does not include every primary key column.");
+    return { editable: true, pkIndexes, reason: null };
+  }
+  const resolved = columns.map((_, i) => {
+    const want = mapped[i]?.toLowerCase();
+    return want ? (info.columns.find((c) => c.name.toLowerCase() === want)?.name ?? null) : null;
+  });
+  const pkIndexes = pk.map((name) => resolved.indexOf(name));
   if (pkIndexes.includes(-1)) return no("Read-only: the result does not include every primary key column.");
-  return { editable: true, pkIndexes, reason: null };
+  return {
+    editable: true,
+    pkIndexes,
+    reason: null,
+    editableColumns: resolved.map((n) => n !== null),
+    columnNames: resolved.map((n, i) => n ?? columns[i].name),
+  };
 }

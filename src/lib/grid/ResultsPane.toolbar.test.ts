@@ -19,6 +19,7 @@ import { confirmAsk } from "../ui/confirm.svelte";
 import { settings } from "../settings/settings.svelte";
 import { QueryRunner } from "../workspace/runner.svelte";
 import ResultsPane from "./ResultsPane.svelte";
+import ResultsToolbar from "./ResultsToolbar.svelte";
 
 const columns = [{ name: "id", typeName: "integer" }];
 const block = (from: number, n: number): Cell[][] => Array.from({ length: n }, (_, i) => [from + i]);
@@ -132,5 +133,65 @@ describe("SQL results toolbar", () => {
     await fireEvent.click(button("Auto-refresh"));
     expect((screen.getByRole("menuitemradio", { name: /5 s/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("menuitemradio", { name: /Off/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("Results toolbar: record view toggle and Save emphasis (S3, S5)", () => {
+  const off = { disabled: false };
+  const actions = { edit: off, add: off, duplicate: off, delete: off };
+  const navs = { first: off, prev: off, next: off, last: off, fetchAll: off };
+  function bar(extra: Record<string, unknown> = {}) {
+    return render(ResultsToolbar, {
+      props: {
+        kind: "table",
+        source: null,
+        onRefresh: () => {},
+        autoRefresh: 0,
+        onAutoRefresh: () => {},
+        rowActions: actions,
+        onEdit: () => {},
+        onAdd: () => {},
+        onDuplicate: () => {},
+        onDelete: () => {},
+        nav: navs,
+        onNav: () => {},
+        fetchSize: 200,
+        onFetchSize: () => {},
+        badge: { text: "3", canCalculate: false },
+        onCalculate: () => {},
+        statusLine: "",
+        ...extra,
+      } as never,
+    });
+  }
+
+  it("has a Record view toggle that reflects and flips recordMode", async () => {
+    bar({ recordMode: false });
+    const toggle = button("Record view");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(toggle);
+    expect(button("Record view").getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(button("Record view"));
+    expect(button("Record view").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("the toggle is available for SQL results too", () => {
+    bar({ kind: "sql" });
+    expect(button("Record view")).toBeTruthy();
+  });
+
+  it("Save uses the primary style only while there are pending changes", () => {
+    const { rerender } = bar({ pendingCount: 2, onSave: () => {} });
+    expect(button("Save").classList.contains("primary")).toBe(true);
+    expect(document.querySelector(".pending")!.textContent).toContain("2 pending changes");
+    return rerender({ pendingCount: 0 }).then(() => {
+      expect(button("Save").classList.contains("primary")).toBe(false);
+      expect(button("Save").disabled).toBe(true);
+    });
+  });
+
+  it("Refresh keeps the default style", () => {
+    bar({ pendingCount: 1 });
+    expect(button("Refresh").classList.contains("primary")).toBe(false);
   });
 });

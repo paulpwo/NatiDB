@@ -72,6 +72,8 @@
   let selectedCount = $state(0);
   let autoSeconds = $state(0);
   let grid = $state<ResultGrid>();
+  /* Record (form) view toggle, shared by the toolbar button and the grid. */
+  let recordMode = $state(false);
   let docVisible = $state(typeof document === "undefined" || document.visibilityState !== "hidden");
 
   // Inline editing: table details decide whether the rows can be told apart.
@@ -417,6 +419,7 @@
           {:else}
             {#key source}
               <ResultGrid
+                bind:recordMode
                 bind:this={grid}
                 {source}
                 {sort}
@@ -431,6 +434,7 @@
           {/if}
         </div>
         <ResultsToolbar
+    bind:recordMode
           kind="table"
           source={source}
           refreshing={refreshing || loading}

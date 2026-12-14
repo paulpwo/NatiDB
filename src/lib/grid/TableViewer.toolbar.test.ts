@@ -76,6 +76,18 @@ async function opened() {
   return view;
 }
 
+describe("record view", () => {
+  it("the toolbar's Record view button swaps the grid for the one-row form and back", async () => {
+    await opened();
+    expect(screen.queryByRole("form", { name: "Record view" })).toBeNull();
+    await fireEvent.click(button("Record view"));
+    await waitFor(() => expect(screen.getByRole("form", { name: "Record view" })).toBeTruthy());
+    expect(screen.getByText(/Row 1 of/)).toBeTruthy();
+    await fireEvent.click(button("Record view"));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Record view" })).toBeNull());
+  });
+});
+
 describe("page navigation", () => {
   it("never counts rows on its own", async () => {
     await opened();

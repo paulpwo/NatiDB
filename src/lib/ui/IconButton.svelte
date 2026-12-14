@@ -7,12 +7,14 @@
     label: string;
     size?: "sm" | "md";
     active?: boolean;
+    /** "primary" paints the button with the theme accent (used to call attention, e.g. Save with pending changes). */
+    variant?: "default" | "primary";
     /** Why the button is disabled; shown in the tooltip next to the label and read by screen readers. */
     disabledReason?: string;
     placement?: "bottom" | "top" | "right";
     children: Snippet;
   };
-  let { label, size = "md", active = false, disabledReason, placement = "bottom", type = "button", children, ...rest }: Props = $props();
+  let { label, size = "md", active = false, variant = "default", disabledReason, placement = "bottom", type = "button", children, ...rest }: Props = $props();
   const reasonId = $props.id();
   const reasonShown = $derived(!!rest.disabled && !!disabledReason);
   const tip = $derived(rest.disabled && disabledReason ? `${label}: ${disabledReason}` : label);
@@ -23,6 +25,7 @@
     {type}
     class="icon-btn {size}"
     class:active
+    class:primary={variant === "primary"}
     aria-label={label}
     aria-describedby={reasonShown ? reasonId : undefined}
     {...rest}
@@ -57,6 +60,15 @@
   .icon-btn.active {
     background: var(--bg-hover);
     color: var(--fg);
+  }
+  .icon-btn.primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .icon-btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-fg);
+    filter: brightness(1.1);
   }
   .icon-btn:disabled {
     opacity: 0.45;

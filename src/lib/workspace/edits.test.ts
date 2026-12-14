@@ -226,3 +226,55 @@ describe("addRowWith and dropApplied (T11)", () => {
     expect(p.count).toBe(0);
   });
 });
+
+describe("per-column editability (script results)", () => {
+  const info: TableInfo = {
+    object: { database: null, schema: null, name: "t" },
+    columns: [
+      { name: "id", typeName: "int", nullable: false, default: null, primaryKey: true, comment: null },
+      { name: "Note", typeName: "text", nullable: true, default: null, primaryKey: false, comment: null },
+    ],
+    indexes: [],
+    rowEstimate: null,
+    ddl: null,
+  };
+  const result: Column[] = [
+    { name: "id", typeName: "int" },
+    { name: "n", typeName: "text" },
+    { name: "note", typeName: "text" },
+  ];
+
+  it("without a column map a table result keeps its old behavior: every column editable, no mask", () => {
+    const e = editability(info, [result[0], { name: "Note", typeName: "text" }], false);
+    expect(e).toMatchObject({ editable: true, pkIndexes: [0], reason: null });
+    expect(e.editableColumns ?? null).toBeNull();
+    expect(new PendingEdits(result, [0]).canEdit(1)).toBe(true);
+  });
+
+  it("with a map, only mapped table columns are editable and names resolve to the table's spelling", () => {
+    const e = editability(info, result, false, ["id", null, "NOTE"]);
+    expect(e.editable).toBe(true);
+    expect(e.pkIndexes).toEqual([0]);
+    expect(e.editableColumns).toEqual([true, false, true]);
+    expect(e.columnNames).toEqual(["id", "n", "Note"]);
+  });
+
+  it("a column that is not in the table is not editable", () => {
+    expect(editability(info, result, false, ["id", null, "ghost"]).editableColumns).toEqual([true, false, false]);
+  });
+
+  it("stays read-only when the map leaves the primary key out", () => {
+    const e = editability(info, result, false, [null, null, "Note"]);
+    expect(e.editable).toBe(false);
+    expect(e.reason).toMatch(/primary key/);
+  });
+
+  it("PendingEdits.canEdit follows the mask and build uses the given names", () => {
+    const named = result.map((c, i) => ({ ...c, name: ["id", "n", "Note"][i] }));
+    const p = new PendingEdits(named, [0], [true, false, true]);
+    expect(p.canEdit(0)).toBe(true);
+    expect(p.canEdit(1)).toBe(false);
+    p.setCell(0, 2, "x", [1, "a", "b"]);
+    expect(p.build().updates[0].set).toEqual([{ column: "Note", value: "x" }]);
+  });
+});

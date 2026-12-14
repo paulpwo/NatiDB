@@ -16,6 +16,7 @@
   import type { PendingEdits } from "../workspace/edits";
   import { normalizeRange, rangeToTsv, type CellRange } from "./exporters";
   import type { GridSource } from "./gridSource";
+  import RecordView from "./RecordView.svelte";
   import {
     autoColumnWidths,
     cellText,
@@ -44,8 +45,20 @@
     engine?: Engine;
     /** Called with the number of selected rows whenever the selection changes. */
     onSelection?: (rows: number) => void;
+    /** Show the current row as a form (RecordView) instead of the grid; the toolbar toggles it. */
+    recordMode?: boolean;
   }
-  let { source, sort = null, onSort, editing = null, onBlocked, rowOffset = 0, engine, onSelection }: Props = $props();
+  let {
+    source,
+    sort = null,
+    onSort,
+    editing = null,
+    onBlocked,
+    rowOffset = 0,
+    engine,
+    onSelection,
+    recordMode = $bindable(false),
+  }: Props = $props();
 
   // Row height follows the density setting; the pool and positions are recomputed live.
   const ROW_HEIGHT = $derived(ROW_HEIGHTS[settings.values.gridDensity]);
@@ -92,6 +105,17 @@
   // Column widths come from the first page of each source.
   $effect.pre(() => {
     widths = autoColumnWidths(source.columns, source.rows, { max: settings.values.maxColumnWidth });
+  });
+
+  // The record view opens on the selected row and hands its row back to the grid selection on exit.
+  // The grid stays mounted (hidden) so scroll position, widths and selection survive the switch.
+  let recordRow = $state(0);
+  let wasRecord = false;
+  $effect(() => {
+    if (recordMode === wasRecord) return;
+    wasRecord = recordMode;
+    if (recordMode) recordRow = Math.min(sel?.r1 ?? 0, Math.max(0, source.count - 1));
+    else if (source.rows[recordRow]) selection = { r1: recordRow, r2: recordRow, c1: 0, c2: Math.max(0, source.columns.length - 1) };
   });
 
   // Tell the toolbar how many rows are selected (it enables edit, duplicate and delete from it).
@@ -188,6 +212,8 @@
 
   function startEdit(r: number, c: number) {
     if (!pend || c < 0) return;
+    // Script results: only plain table columns map back to something that can be saved.
+    if (!pend.canEdit(c)) return onBlocked?.("This column is not a plain table column, so it cannot be edited.");
     const row = source.rows[r];
     if (!row) return;
     const current = valueOf(r, c, row[c]);
@@ -338,9 +364,14 @@
   const inSel = (r: number, c: number) => !!sel && r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2;
 </script>
 
+{#if recordMode}
+  <RecordView {source} bind:row={recordRow} {editing} {engine} {onBlocked} />
+{/if}
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="viewport"
+  hidden={recordMode}
   bind:this={viewport}
   onscroll={onScroll}
   onpointerdown={down}

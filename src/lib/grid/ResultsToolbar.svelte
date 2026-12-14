@@ -25,6 +25,7 @@
     Pencil,
     Plus,
     RefreshCw,
+    Rows3,
     Save,
     Trash2,
     Undo2,
@@ -72,6 +73,8 @@
     onCalculate: () => void;
     statusLine: string;
     notes?: StatusNote[];
+    /** Record (form) view instead of the grid; the owner binds it to its ResultGrid. */
+    recordMode?: boolean;
   }
   let {
     kind,
@@ -100,6 +103,7 @@
     onCalculate,
     statusLine,
     notes = [],
+    recordMode = $bindable(false),
   }: Props = $props();
 
   const save = $derived(saveStates({ pendingCount, saving }));
@@ -123,6 +127,16 @@
 
 <div class="toolbar" role="toolbar" aria-label="Results toolbar">
   <div class="group">
+    <IconButton
+      label="Record view"
+      size="sm"
+      placement="top"
+      active={recordMode}
+      aria-pressed={recordMode}
+      onclick={() => (recordMode = !recordMode)}
+    >
+      <Rows3 size={15} />
+    </IconButton>
     <IconButton label="Refresh" size="sm" placement="top" onclick={onRefresh} disabled={refreshing}>
       <span class:spin={refreshing}><RefreshCw size={15} /></span>
     </IconButton>
@@ -142,6 +156,7 @@
       <IconButton
         label="Save"
         size="sm"
+        variant={pendingCount > 0 && !save.save.disabled ? "primary" : "default"}
         placement="top"
         disabled={save.save.disabled}
         disabledReason={save.save.reason}
@@ -297,7 +312,7 @@
     margin-left: 6px;
     font-size: var(--fs-sm);
     font-weight: 600;
-    color: var(--fg);
+    color: var(--accent);
     white-space: nowrap;
   }
   .err {
