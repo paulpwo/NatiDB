@@ -53,8 +53,11 @@
   oncontextmenu={oncontext}
 >
   {#if row.type === "folder"}
+    {#if row.color}<span class="stripe" style:background={row.color} aria-hidden="true"></span>{/if}
     <span class="chev" class:open={row.expanded}><ChevronRight size={13} /></span>
-    {#if row.expanded}<FolderOpen size={14} />{:else}<Folder size={14} />{/if}
+    <span class="folder-icon" style:color={row.color ?? undefined}>
+      {#if row.expanded}<FolderOpen size={14} />{:else}<Folder size={14} />{/if}
+    </span>
     <span class="name">{row.name}</span>
     <span class="count">{row.count}</span>
   {:else if row.type === "connection"}
@@ -144,6 +147,9 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+  .folder-icon {
+    display: inline-flex;
   }
   .folder .name {
     font-size: var(--fs-xs);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyTheme } from "../theme/apply";
 import { BUILTIN_THEMES } from "../theme/builtin";
 import { displayValue } from "../grid/virtual";
-import { DEFAULTS, filterRows, validateValue } from "./schema";
+import { DEFAULTS, ROWS, filterRows, validateValue } from "./schema";
 import { SettingsState, SETTINGS_KEY } from "./settings.svelte";
 
 const root = () => document.documentElement.style;
@@ -217,5 +217,29 @@ describe("date format in the grid", () => {
     expect(displayValue(iso, "text", "locale")).toBe(iso);
     expect(displayValue("not a date", "timestamp", "locale")).toBe("not a date");
     expect(displayValue(iso, "timestamp")).toBe("2026-12-05 01:10:44");
+  });
+});
+
+describe("navigator folders", () => {
+  it("defaults to no stored folders", () => {
+    expect(new SettingsState().values.navFolders).toEqual([]);
+  });
+
+  it("persists folders and normalizes what is loaded", () => {
+    const st = new SettingsState();
+    st.set("navFolders", [{ name: " Work ", color: "#E5484D" }, { name: "work", color: null }, { name: "", color: null }]);
+    expect(st.values.navFolders).toEqual([{ name: "Work", color: "#e5484d" }]);
+    expect(new SettingsState().values.navFolders).toEqual([{ name: "Work", color: "#e5484d" }]);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 1, values: { navFolders: "junk" } }));
+    expect(new SettingsState().values.navFolders).toEqual([]);
+  });
+
+  it("is not part of the settings screen and survives reset", () => {
+    expect(ROWS.some((r) => r.key === "navFolders")).toBe(false);
+    const st = new SettingsState();
+    st.set("navFolders", [{ name: "Work", color: null }]);
+    st.reset();
+    st.reset("appearance");
+    expect(st.values.navFolders).toEqual([{ name: "Work", color: null }]);
   });
 });

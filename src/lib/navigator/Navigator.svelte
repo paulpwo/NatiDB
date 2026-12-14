@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { Cable, Copy, Eye, FolderPlus, Pencil, Plug, RefreshCw, Search, SquareTerminal, Trash2, Unplug, X } from "lucide-svelte";
+  import { Cable, Copy, Eye, FolderInput, FolderPlus, Palette, Pencil, Plug, RefreshCw, Search, SquareTerminal, Trash2, Unplug, X } from "lucide-svelte";
   import { connectionDialog } from "../connections/dialog.svelte";
   import type { DbObject } from "../api/types";
   import { sessions } from "../state/sessions.svelte";
   import { Button, confirmAsk, contextMenu, toast, type MenuItem } from "../ui";
-  import { navigator } from "./nav-state.svelte";
+  import { settings } from "../settings/settings.svelte";
+  import FolderDialog from "./FolderDialog.svelte";
+  import { folderDialog, navigator } from "./nav-state.svelte";
   import NavRowView from "./NavRowView.svelte";
   import { isContainer, type NavRow } from "./tree";
 
@@ -40,6 +42,7 @@
     else if (e.key === "Enter" && row) navigator.activate(row);
     else if (e.key === "ArrowRight" && row && "expanded" in row && !row.expanded) navigator.toggle(row);
     else if (e.key === "ArrowLeft" && row && "expanded" in row && row.expanded) navigator.toggle(row);
+    else if (e.key === "F2" && row?.type === "folder") folderDialog.show("rename", row.name);
     else if (e.key === "F5" && row && row.type !== "status" && row.type !== "folder") navigator.refresh(row.type === "connection" ? row.connection.id : row.connectionId);
     else return;
     e.preventDefault();
@@ -47,7 +50,14 @@
 
   function menuFor(row: NavRow): MenuItem[] {
     if (row.type === "folder") {
-      return [{ label: "New connection in folder", icon: FolderPlus, onselect: () => connectionDialog.openNew(row.name) }];
+      return [
+        { label: "New connection in folder", icon: FolderPlus, onselect: () => connectionDialog.openNew(row.name) },
+        { label: "New folder…", icon: FolderPlus, onselect: () => folderDialog.show("new") },
+        { separator: true },
+        { label: "Rename folder…", icon: Pencil, onselect: () => folderDialog.show("rename", row.name) },
+        { label: "Folder color…", icon: Palette, onselect: () => folderDialog.show("color", row.name) },
+        { label: "Delete folder…", icon: Trash2, danger: true, onselect: () => navigator.deleteFolder(row.name) },
+      ];
     }
     if (row.type === "connection") {
       const c = row.connection;
@@ -59,6 +69,7 @@
         ...(sql ? [{ label: "New SQL script", icon: SquareTerminal, onselect: () => navigator.newScript(c.id) }] : []),
         ...(sql ? [{ label: "Refresh", icon: RefreshCw, disabled: !row.connected, onselect: () => navigator.refresh(c.id) }] : []),
         { separator: true },
+        { label: "Move to folder…", icon: FolderInput, onselect: () => folderDialog.show("move", c.id) },
         { label: "Edit…", icon: Pencil, onselect: () => connectionDialog.openEdit(c.id) },
         { label: "Duplicate", icon: Copy, onselect: () => duplicate(c.id) },
         { label: "Delete…", icon: Trash2, danger: true, onselect: () => remove(c.id, c.name) },
@@ -113,6 +124,12 @@
     }
   }
 
+  /** Empty space of the sidebar: rows handle their own menu and mark the event as handled. */
+  function emptyContext(e: MouseEvent) {
+    if (e.defaultPrevented) return;
+    contextMenu.open(e, [{ label: "New folder…", icon: FolderPlus, onselect: () => folderDialog.show("new") }]);
+  }
+
   function rowContext(e: MouseEvent, row: NavRow) {
     navigator.selectedKey = row.key;
     const items = menuFor(row);
@@ -120,7 +137,8 @@
   }
 </script>
 
-<div class="navigator">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="navigator" oncontextmenu={emptyContext}>
   <div class="filter">
     <Search size={13} />
     <input
@@ -138,7 +156,7 @@
     {/if}
   </div>
 
-  {#if sessions.connections.length === 0}
+  {#if sessions.connections.length === 0 && settings.values.navFolders.length === 0}
     <div class="empty">
       <Cable size={22} />
       <p class="title">No connections yet</p>
@@ -177,6 +195,8 @@
     </div>
   {/if}
 </div>
+
+<FolderDialog />
 
 <style>
   .navigator {

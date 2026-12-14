@@ -149,3 +149,30 @@ describe("scale", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 });
+
+describe("buildRows stored folders", () => {
+  const a = conn({ id: "a", name: "Alpha", folder: "Work" });
+
+  it("shows empty stored folders with a zero count, merged and sorted with connection folders", () => {
+    const rows = buildRows(input({ connections: [a], folders: [{ name: "Archive", color: "#30a46c" }, { name: "Work", color: null }] }));
+    expect(rows.map((r) => r.key)).toEqual(["f:Archive", "f:Work", "a"]);
+    expect(rows[0]).toMatchObject({ type: "folder", name: "Archive", count: 0, color: "#30a46c", expanded: true });
+    expect(rows[1]).toMatchObject({ count: 1, color: null });
+  });
+
+  it("applies the stored color to a folder that has connections", () => {
+    const rows = buildRows(input({ connections: [a], folders: [{ name: "Work", color: "#e5484d" }] }));
+    expect(rows[0]).toMatchObject({ key: "f:Work", color: "#e5484d", count: 1 });
+  });
+
+  it("a filter drops empty folders unless their name matches", () => {
+    const folders = [{ name: "Archive", color: null }];
+    expect(buildRows(input({ connections: [a], folders, query: "alp" })).map((r) => r.key)).toEqual(["f:Work", "a"]);
+    expect(buildRows(input({ connections: [a], folders, query: "arch" })).map((r) => r.key)).toEqual(["f:Archive"]);
+  });
+
+  it("collapses an empty folder like any other", () => {
+    const rows = buildRows(input({ connections: [], folders: [{ name: "Archive", color: null }], collapsedFolders: new Set(["f:Archive"]) }));
+    expect(rows[0]).toMatchObject({ expanded: false });
+  });
+});

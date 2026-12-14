@@ -6,11 +6,15 @@ import { SvelteSet } from "svelte/reactivity";
 import { listObjects, toAppError } from "../api";
 import type { DbObject, DbObjectRef } from "../api/types";
 import { toast } from "../ui/toast.svelte";
+import { settings } from "../settings/settings.svelte";
 import { sessions } from "../state/sessions.svelte";
+import { confirmAsk } from "../ui/confirm.svelte";
 import { workspace } from "../state/workspace.svelte";
+import { folderNameError, folderNames } from "./folders";
 import {
   buildRows,
   connectionKey,
+  folderKey,
   isContainer,
   objectKey,
   parentRefOf,
@@ -34,11 +38,86 @@ export class NavigatorState {
       query: this.query,
       expanded: this.expanded,
       collapsedFolders: this.collapsedFolders,
+      folders: settings.values.navFolders,
       nodes: this.nodes,
       connected: new Set(Object.keys(sessions.sessions)),
       connecting: new Set(Object.keys(sessions.connecting)),
     }),
   );
+
+  /** Every folder name currently known, sorted. */
+  folderNames(): string[] {
+    return folderNames(sessions.connections, settings.values.navFolders);
+  }
+
+  /** Creates an empty folder. Returns an error message, or null when it was created. */
+  createFolder(name: string, color: string | null = null): string | null {
+    const error = folderNameError(name, this.folderNames());
+    if (error) return error;
+    settings.set("navFolders", [...settings.values.navFolders, { name: name.trim(), color }]);
+    return null;
+  }
+
+  /** Renames a folder for every connection in it. Returns an error message, or null on success. */
+  async renameFolder(from: string, to: string): Promise<string | null> {
+    const error = folderNameError(to, this.folderNames(), from);
+    if (error) return error;
+    const next = to.trim();
+    if (next === from) return null;
+    try {
+      for (const c of sessions.connections.filter((x) => x.folder === from)) await sessions.setFolder(c.id, next);
+    } catch (e) {
+      return errorMessage(e);
+    }
+    const stored = settings.values.navFolders;
+    const meta = stored.find((f) => f.name === from);
+    settings.set("navFolders", meta ? stored.map((f) => (f === meta ? { ...f, name: next } : f)) : stored);
+    const was = folderKey(from);
+    if (this.collapsedFolders.delete(was)) this.collapsedFolders.add(folderKey(next));
+    if (this.selectedKey === was) this.selectedKey = folderKey(next);
+    return null;
+  }
+
+  /** Sets (or clears, with null) the color of a folder. Empty folders stay stored even without a color. */
+  setFolderColor(name: string, color: string | null): void {
+    const stored = settings.values.navFolders;
+    const hasMembers = sessions.connections.some((c) => c.folder === name);
+    const rest = stored.filter((f) => f.name !== name);
+    if (color === null && hasMembers) settings.set("navFolders", rest);
+    else settings.set("navFolders", stored.some((f) => f.name === name) ? stored.map((f) => (f.name === name ? { ...f, color } : f)) : [...rest, { name, color }]);
+  }
+
+  /** Deletes a folder; connections inside move to the root after a confirmation. False when cancelled or failed. */
+  async deleteFolder(name: string): Promise<boolean> {
+    const members = sessions.connections.filter((c) => c.folder === name);
+    if (members.length > 0) {
+      const ok = await confirmAsk({
+        title: "Delete folder",
+        message: `Delete "${name}"? Its ${members.length} connection${members.length === 1 ? "" : "s"} will move out of the folder; nothing else is deleted.`,
+        confirmLabel: "Delete folder",
+        danger: true,
+      });
+      if (!ok) return false;
+      try {
+        for (const c of members) await sessions.setFolder(c.id, null);
+      } catch (e) {
+        toast.error(errorMessage(e));
+        return false;
+      }
+    }
+    settings.set("navFolders", settings.values.navFolders.filter((f) => f.name !== name));
+    this.collapsedFolders.delete(folderKey(name));
+    return true;
+  }
+
+  /** Moves a connection into a folder, or to the root with null. */
+  async moveConnection(connectionId: string, folder: string | null): Promise<void> {
+    try {
+      await sessions.setFolder(connectionId, folder?.trim() || null);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
 
   #setNode(key: string, data: NodeData) {
     this.nodes = { ...this.nodes, [key]: data };
@@ -181,4 +260,22 @@ export class NavigatorState {
   }
 }
 
+/** Which folder action the dialog is showing. */
+class FolderDialogState {
+  open = $state(false);
+  mode = $state<"new" | "rename" | "color" | "move">("new");
+  /** Folder being renamed or recolored. */
+  folder = $state("");
+  /** Connection being moved. */
+  connectionId = $state("");
+
+  show(mode: "new" | "rename" | "color" | "move", target = ""): void {
+    this.mode = mode;
+    if (mode === "move") this.connectionId = target;
+    else this.folder = target;
+    this.open = true;
+  }
+}
+
+export const folderDialog = new FolderDialogState();
 export const navigator = new NavigatorState();

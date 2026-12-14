@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Plus } from "lucide-svelte";
+  import { FolderPlus, Plus } from "lucide-svelte";
   import { connectionDialog } from "../connections/dialog.svelte";
   import Navigator from "../navigator/Navigator.svelte";
+  import { folderDialog } from "../navigator/nav-state.svelte";
   import { sessions } from "../state/sessions.svelte";
   import { IconButton } from "../ui";
 </script>
@@ -11,6 +12,7 @@
     <span class="title">Connections</span>
     <span class="count">{sessions.connections.length || ""}</span>
     <span class="grow"></span>
+    <IconButton label="New folder" onclick={() => folderDialog.show("new")}><FolderPlus size={15} /></IconButton>
     <IconButton label="New connection" onclick={() => connectionDialog.openNew()}><Plus size={15} /></IconButton>
   </header>
   <Navigator />

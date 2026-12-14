@@ -52,9 +52,17 @@ export interface SettingsValues {
   aiTranscription: "openai" | "groq" | "off";
   /** Connection ids whose sample values the agent may read (opt-in, empty by default). */
   aiSampleConnections: string[];
+  /** Sidebar folders (empty ones and colors); connections keep their own folder name. */
+  navFolders: NavFolder[];
 }
 
 export type SettingKey = keyof SettingsValues;
+
+/** A sidebar folder kept in settings so it can exist without connections and carry a color. */
+export interface NavFolder {
+  name: string;
+  color: string | null;
+}
 
 interface Base {
   section: SectionId;
@@ -94,7 +102,12 @@ export interface ListDef extends Base {
   kind: "list";
   key: SettingKey;
 }
-export type ValueDef = NumberDef | BooleanDef | ChoiceDef | TextDef | ListDef;
+/** Sidebar folder metadata. Stored and validated like a setting but edited from the sidebar, so it has no row. */
+export interface FoldersDef extends Base {
+  kind: "folders";
+  key: SettingKey;
+}
+export type ValueDef = NumberDef | BooleanDef | ChoiceDef | TextDef | ListDef | FoldersDef;
 
 /** Rows that are not stored in the settings object: theme state lives in the theme store. */
 export interface CustomDef extends Base {
@@ -129,6 +142,7 @@ export const DEFAULTS: SettingsValues = {
   aiBaseUrl: "",
   aiTranscription: "openai",
   aiSampleConnections: [],
+  navFolders: [],
 };
 
 const BASE_DEFS: ValueDef[] = [
@@ -231,7 +245,9 @@ export const AI_ROWS: RowDef[] = [
 ];
 
 /** Every stored setting: validation, load and reset run over this list. */
-export const VALUE_DEFS: ValueDef[] = [...BASE_DEFS, ...AI_ROWS.filter((r): r is ValueDef => ["choice", "text", "list"].includes(r.kind))];
+const NAV_FOLDERS_DEF: FoldersDef = { section: "appearance", kind: "folders", key: "navFolders", label: "Sidebar folders", description: "Empty folders and folder colors in the sidebar.", keywords: "sidebar folders" };
+
+export const VALUE_DEFS: ValueDef[] = [...BASE_DEFS, ...AI_ROWS.filter((r): r is ValueDef => ["choice", "text", "list"].includes(r.kind)), NAV_FOLDERS_DEF];
 
 export const CUSTOM_DEFS: CustomDef[] = [
   { section: "appearance", kind: "theme", key: "theme", label: "Theme", description: "Colors of the whole app, editor and grid.", keywords: "dark light colors" },
@@ -252,10 +268,28 @@ function snap(n: number, def: NumberDef): number {
   return Number(Math.min(def.max, snapped).toFixed(decimals));
 }
 
+/** Valid folders: trimmed non-empty names, unique ignoring case, colors as #rrggbb or null. */
+export function normalizeFolders(raw: unknown): NavFolder[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: NavFolder[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { name, color } = item as { name?: unknown; color?: unknown };
+    if (typeof name !== "string") continue;
+    const trimmed = name.trim();
+    if (trimmed === "" || seen.has(trimmed.toLowerCase())) continue;
+    seen.add(trimmed.toLowerCase());
+    out.push({ name: trimmed, color: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : null });
+  }
+  return out;
+}
+
 /** A valid value for the setting: numbers are clamped and snapped, anything unusable becomes the default. */
 export function validateValue<K extends SettingKey>(key: K, raw: unknown): SettingsValues[K] {
   const def = defFor(key);
   const fallback = DEFAULTS[key];
+  if (def.kind === "folders") return normalizeFolders(raw) as SettingsValues[K];
   if (def.kind === "number") {
     const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
     return (typeof n === "number" && Number.isFinite(n) ? snap(n, def) : fallback) as SettingsValues[K];
@@ -287,5 +321,5 @@ export function filterRows(query: string, rows: RowDef[] = ROWS): RowDef[] {
 
 /** Defaults for one section's stored settings (the theme rows are reset by the store's caller). */
 export function sectionKeys(section: SectionId): SettingKey[] {
-  return VALUE_DEFS.filter((d) => d.section === section).map((d) => d.key);
+  return VALUE_DEFS.filter((d) => d.section === section && d.kind !== "folders").map((d) => d.key);
 }

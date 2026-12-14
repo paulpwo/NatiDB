@@ -18,6 +18,9 @@ vi.mock("../api", () => api);
 vi.mock("../state/workspace.svelte", () => ws);
 
 import { sessions } from "../state/sessions.svelte";
+import { settings } from "../settings/settings.svelte";
+const confirm = vi.hoisted(() => ({ confirmAsk: vi.fn(async () => true) }));
+vi.mock("../ui/confirm.svelte", () => confirm);
 import { NavigatorState } from "./nav-state.svelte";
 
 const table = (name: string): DbObject => ({ kind: "table", name, schema: "public", database: null, comment: null });
@@ -31,6 +34,10 @@ beforeEach(() => {
   api.connect.mockImplementation(async (id: string) => ({ sessionId: "s-" + id, connectionId: id, engine: "postgres", serverVersion: "17" }));
   sessions.connections = [conn({ id: "p", name: "PG" }), conn({ id: "r", name: "Cache", engine: "redis" })];
   sessions.sessions = {};
+  api.saveConnection.mockImplementation(async (c: unknown) => c);
+  confirm.confirmAsk.mockClear();
+  localStorage.clear();
+  settings.set("navFolders", []);
   nav = new NavigatorState();
 });
 
@@ -123,5 +130,79 @@ describe("NavigatorState", () => {
   it("opens a new SQL script bound to the database of the node", async () => {
     await nav.newScript("p", "shop");
     expect(ws.workspace.openNewScript).toHaveBeenCalledWith("p", "", "shop");
+  });
+
+  describe("folders", () => {
+    beforeEach(() => {
+      sessions.connections = [conn({ id: "a", name: "Alpha", folder: "Work" }), conn({ id: "b", name: "Beta", folder: "Work" }), conn({ id: "c", name: "Gamma" })];
+    });
+
+    it("creates an empty folder that shows and persists", () => {
+      expect(nav.createFolder(" Archive ", "#30a46c")).toBeNull();
+      expect(nav.rows[0]).toMatchObject({ type: "folder", name: "Archive", count: 0, color: "#30a46c" });
+      expect(settings.values.navFolders).toEqual([{ name: "Archive", color: "#30a46c" }]);
+    });
+
+    it("rejects empty names and names of existing folders, case-insensitively", () => {
+      expect(nav.createFolder("  ")).toBe("Enter a folder name.");
+      expect(nav.createFolder("work")).toBe('A folder named "Work" already exists.');
+      expect(settings.values.navFolders).toEqual([]);
+    });
+
+    it("renames a folder for every connection in it and keeps its color and collapsed state", async () => {
+      settings.set("navFolders", [{ name: "Work", color: "#e5484d" }]);
+      nav.toggleFolder("f:Work");
+      expect(await nav.renameFolder("Work", "Office")).toBeNull();
+      expect(api.saveConnection).toHaveBeenCalledTimes(2);
+      expect(api.saveConnection).toHaveBeenCalledWith(expect.objectContaining({ id: "a", folder: "Office" }), {});
+      expect(sessions.connections.map((c) => c.folder)).toEqual(["Office", "Office", null]);
+      expect(settings.values.navFolders).toEqual([{ name: "Office", color: "#e5484d" }]);
+      expect(nav.rows[0]).toMatchObject({ type: "folder", name: "Office", color: "#e5484d", expanded: false });
+    });
+
+    it("rename rejects empty names and other folders' names without touching anything", async () => {
+      settings.set("navFolders", [{ name: "Archive", color: null }]);
+      expect(await nav.renameFolder("Work", "")).toBe("Enter a folder name.");
+      expect(await nav.renameFolder("Work", "archive")).toBe('A folder named "Archive" already exists.');
+      expect(api.saveConnection).not.toHaveBeenCalled();
+    });
+
+    it("sets and clears a folder color; the folder persists", () => {
+      nav.setFolderColor("Work", "#3e63dd");
+      expect(nav.rows[0]).toMatchObject({ name: "Work", color: "#3e63dd" });
+      nav.setFolderColor("Work", null);
+      expect(nav.rows[0]).toMatchObject({ name: "Work", color: null });
+      nav.createFolder("Empty");
+      nav.setFolderColor("Empty", null);
+      expect(settings.values.navFolders).toEqual([{ name: "Empty", color: null }]);
+    });
+
+    it("deletes an empty folder without asking", async () => {
+      nav.createFolder("Empty");
+      expect(await nav.deleteFolder("Empty")).toBe(true);
+      expect(confirm.confirmAsk).not.toHaveBeenCalled();
+      expect(settings.values.navFolders).toEqual([]);
+    });
+
+    it("deleting a folder with connections moves them to the root after confirmation", async () => {
+      nav.setFolderColor("Work", "#3e63dd");
+      expect(await nav.deleteFolder("Work")).toBe(true);
+      expect(confirm.confirmAsk).toHaveBeenCalledOnce();
+      expect(sessions.connections.map((c) => c.folder)).toEqual([null, null, null]);
+      expect(settings.values.navFolders).toEqual([]);
+    });
+
+    it("keeps the folder when the confirmation is declined", async () => {
+      confirm.confirmAsk.mockResolvedValueOnce(false);
+      expect(await nav.deleteFolder("Work")).toBe(false);
+      expect(sessions.connections.map((c) => c.folder)).toEqual(["Work", "Work", null]);
+    });
+
+    it("moves a connection into a folder, to a new folder, or back to the root", async () => {
+      await nav.moveConnection("c", "Work");
+      expect(sessions.connectionById("c")?.folder).toBe("Work");
+      await nav.moveConnection("c", null);
+      expect(sessions.connectionById("c")?.folder).toBeNull();
+    });
   });
 });

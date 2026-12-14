@@ -3,6 +3,7 @@
  * so the view can window it: thousands of tables cost one array, not thousands of components.
  */
 import type { ConnectionConfig, DbObject, DbObjectRef } from "../api/types";
+import type { NavFolder } from "../settings/schema";
 
 export interface NodeData {
   state: "loading" | "ok" | "error";
@@ -21,6 +22,8 @@ export interface RowInput {
   nodes: Record<string, NodeData>;
   connected: Set<string>;
   connecting: Set<string>;
+  /** Stored folders: they show even when empty and carry a color. */
+  folders?: NavFolder[];
 }
 
 export interface FolderRow {
@@ -30,6 +33,7 @@ export interface FolderRow {
   depth: number;
   expanded: boolean;
   count: number;
+  color: string | null;
 }
 export interface ConnectionRow {
   type: "connection";
@@ -124,6 +128,11 @@ export function buildRows(input: RowInput): NavRow[] {
   const q = input.query.trim().toLowerCase();
   const folders = new Map<string, ConnectionConfig[]>();
   const loose: ConnectionConfig[] = [];
+  const colors = new Map<string, string | null>();
+  for (const f of input.folders ?? []) {
+    folders.set(f.name, []);
+    colors.set(f.name, f.color);
+  }
   for (const c of input.connections) {
     if (c.folder) {
       const list = folders.get(c.folder);
@@ -160,11 +169,11 @@ export function buildRows(input: RowInput): NavRow[] {
     const key = folderKey(name);
     const folderRowAt = out.length;
     const open = !input.collapsedFolders.has(key);
-    out.push({ type: "folder", key, name, depth: 0, expanded: open, count: members.length });
+    out.push({ type: "folder", key, name, depth: 0, expanded: open, count: members.length, color: colors.get(name) ?? null });
     // A filter opens every folder that still has a match and drops the rest.
     let shown = 0;
     if (open || q) for (const c of members) if (emitConnection(c, 1)) shown++;
-    if (q && shown === 0) out.splice(folderRowAt, 1);
+    if (q && shown === 0 && !(members.length === 0 && hit(name, q))) out.splice(folderRowAt, 1);
     else if (q) (out[folderRowAt] as FolderRow).expanded = true;
   }
   for (const c of loose) emitConnection(c, 0);

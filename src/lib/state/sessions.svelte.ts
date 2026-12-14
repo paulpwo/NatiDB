@@ -71,6 +71,13 @@ class SessionsState {
     return saved;
   }
 
+  /** Moves a connection into a folder (null = root). Secrets are untouched. */
+  async setFolder(connectionId: string, folder: string | null): Promise<ConnectionConfig | undefined> {
+    const c = this.connectionById(connectionId);
+    if (!c) return undefined;
+    return this.save({ ...$state.snapshot(c), folder }, {});
+  }
+
   /** Closes the session, deletes the connection and its secrets. */
   async remove(connectionId: string): Promise<void> {
     await this.disconnect(connectionId);
