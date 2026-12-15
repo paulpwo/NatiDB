@@ -85,12 +85,30 @@ describe("ResultGrid arrow keys (S11)", () => {
     expect(g.selected()).toEqual(["1:1"]);
   });
 
-  it("a new result starts with its first cell selected, so arrows move from there", async () => {
+  it("a new result starts with its whole first row selected, and up/down move the whole row", async () => {
     const g = setup();
     await tick();
-    expect(g.selected()).toEqual(["0:0"]);
+    expect(g.selected()).toEqual(["0:0", "0:1", "0:2"]);
     await g.press("ArrowDown");
-    expect(g.selected()).toEqual(["1:0"]);
+    expect(g.selected()).toEqual(["1:0", "1:1", "1:2"]);
+    await g.press("ArrowUp");
+    expect(g.selected()).toEqual(["0:0", "0:1", "0:2"]);
+  });
+
+  it("a row picked from its number keeps moving as a whole row", async () => {
+    const g = setup();
+    await tick();
+    await g.click(1, -1);
+    await g.press("ArrowDown");
+    expect(g.selected()).toEqual(["2:0", "2:1", "2:2"]);
+  });
+
+  it("clicking a cell switches to moving that single cell", async () => {
+    const g = setup();
+    await tick();
+    await g.click(0, 2);
+    await g.press("ArrowDown");
+    expect(g.selected()).toEqual(["1:2"]);
   });
 
   it("autofocus takes the keyboard without a click", async () => {
@@ -100,7 +118,7 @@ describe("ResultGrid arrow keys (S11)", () => {
     expect(document.activeElement).toBe(vp);
     await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     await tick();
-    expect(g.selected()).toEqual(["1:0"]);
+    expect(g.selected()).toEqual(["1:0", "1:1", "1:2"]);
   });
 
   it("autofocus does not take focus from a text field or an open dialog", async () => {

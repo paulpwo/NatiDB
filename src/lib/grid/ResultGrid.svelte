@@ -143,8 +143,8 @@
   });
 
   onMount(() => {
-    // A result starts on its first cell, so the arrow keys move from there without a click.
-    if (!selection && source.count > 0 && source.columns.length > 0) selection = { r1: 0, c1: 0, r2: 0, c2: 0 };
+    // A result starts with its first row selected, so the arrow keys move from there without a click.
+    if (!selection && source.count > 0 && source.columns.length > 0) selection = wholeRow(0);
     if (autofocus) focus();
     viewportHeight = viewport.clientHeight;
     const ro = new ResizeObserver(() => (viewportHeight = viewport.clientHeight));
@@ -297,13 +297,14 @@
 
   /*
    * Arrows move the selected cell, keeping its column on up/down and its row on left/right;
-   * Shift+arrow grows the selection from where it started. With nothing selected, the first
-   * cell is selected. Moving past the last loaded row is stopped; scrolling there loads more.
+   * a whole selected row (the starting state, or a row-number click) moves as a whole row on
+   * up/down. Shift+arrow grows the selection from where it started. With nothing selected, the
+   * first row is selected. Moving past the last loaded row is stopped; scrolling there loads more.
    */
   function moveSelection(dr: number, dc: number, extend: boolean) {
     if (source.count === 0 || source.columns.length === 0) return;
     if (!selection) {
-      selection = { r1: 0, c1: 0, r2: 0, c2: 0 };
+      selection = wholeRow(0);
       return revealCell(0, 0);
     }
     const clampR = (r: number) => Math.max(0, Math.min(source.count - 1, r));
@@ -314,10 +315,21 @@
       selection = { ...selection, r2: r, c2: c };
       return revealCell(r, c);
     }
+    if (dc === 0 && isWholeRow(selection)) {
+      const r = clampR(selection.r1 + dr);
+      selection = wholeRow(r);
+      return revealCell(r, 0);
+    }
     const r = clampR(selection.r1 + dr);
     const c = clampC(selection.c1 + dc);
     selection = { r1: r, c1: c, r2: r, c2: c };
     revealCell(r, c);
+  }
+
+  const wholeRow = (r: number): CellRange => ({ r1: r, c1: 0, r2: r, c2: source.columns.length - 1 });
+  function isWholeRow(s: CellRange): boolean {
+    const n = normalizeRange(s);
+    return n.r1 === n.r2 && n.c1 === 0 && n.c2 === source.columns.length - 1 && source.columns.length > 1;
   }
 
   /** Scrolls the viewport just enough to show cell (r, c) below the sticky header. */

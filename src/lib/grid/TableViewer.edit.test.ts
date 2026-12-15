@@ -309,7 +309,7 @@ describe("TableViewer keyboard focus", () => {
     try {
       const { container } = render(TableViewer, { props: { tab } });
       await waitFor(() => expect(document.activeElement).toBe(container.querySelector(".viewport")));
-      const selectedRows = () => [...container.querySelectorAll(".cell.selected")].map((e) => e.closest<HTMLElement>("[data-r]")!.dataset.r);
+      const selectedRows = () => [...new Set([...container.querySelectorAll(".cell.selected")].map((e) => e.closest<HTMLElement>("[data-r]")!.dataset.r))];
       expect(selectedRows()).toEqual(["0"]);
       await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
       expect(selectedRows()).toEqual(["1"]);
