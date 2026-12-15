@@ -136,6 +136,46 @@ describe("SQL results toolbar", () => {
   });
 });
 
+describe("Results keyboard focus", () => {
+  /** Stand-in for the SQL editor: focusable, but not a text field. */
+  function editor() {
+    const el = document.createElement("div");
+    el.tabIndex = 0;
+    document.body.appendChild(el);
+    el.focus();
+    return el;
+  }
+  const viewport = (c: HTMLElement) => c.querySelector<HTMLElement>(".viewport");
+
+  it("a run hands the keyboard to the grid with the first row selected", async () => {
+    const ed = editor();
+    const { container } = await ran("select id from t", rows("select id from t"));
+    await waitFor(() => expect(document.activeElement).toBe(viewport(container)));
+    expect([...container.querySelectorAll(".cell.selected")].map((e) => e.closest<HTMLElement>("[data-r]")!.dataset.r)).toEqual(["0"]);
+    await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect([...container.querySelectorAll(".cell.selected")].map((e) => e.closest<HTMLElement>("[data-r]")!.dataset.r)).toEqual(["1"]);
+    ed.remove();
+  });
+
+  it("an auto-refresh does not pull the keyboard out of the editor", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { container } = await ran("select id from t", rows("select id from t"));
+      await waitFor(() => expect(viewport(container)).toBeTruthy());
+      await fireEvent.click(button("Auto-refresh"));
+      await fireEvent.click(screen.getByRole("menuitemradio", { name: /5 s/ }));
+      const ed = editor();
+      await vi.advanceTimersByTimeAsync(5100);
+      await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2));
+      await vi.advanceTimersByTimeAsync(50);
+      expect(document.activeElement).toBe(ed);
+      ed.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Results toolbar: record view toggle and Save emphasis (S3, S5)", () => {
   const off = { disabled: false };
   const actions = { edit: off, add: off, duplicate: off, delete: off };

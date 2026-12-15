@@ -249,7 +249,8 @@ describe("refresh and status line", () => {
 describe("row actions", () => {
   it("duplicate row copies the values but leaves the primary key to the server", async () => {
     const { container } = await opened();
-    expect(button("Duplicate row").disabled).toBe(true);
+    // The first row starts selected, so the row actions are ready before any click.
+    await waitFor(() => expect(button("Duplicate row").disabled).toBe(false));
     await fireEvent.pointerDown(cell(container, 1, -1), { button: 0 });
     await waitFor(() => expect(button("Duplicate row").disabled).toBe(false));
     await fireEvent.click(button("Duplicate row"));
@@ -265,7 +266,7 @@ describe("row actions", () => {
 
   it("Delete rows marks the selection and Save/Cancel follow the pending state", async () => {
     const { container } = await opened();
-    expect(button("Delete rows").disabled).toBe(true);
+    await waitFor(() => expect(button("Delete rows").disabled).toBe(false));
     await fireEvent.pointerDown(cell(container, 0, -1), { button: 0 });
     await waitFor(() => expect(button("Delete rows").disabled).toBe(false));
     await fireEvent.click(button("Delete rows"));

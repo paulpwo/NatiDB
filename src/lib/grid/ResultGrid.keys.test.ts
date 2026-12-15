@@ -27,9 +27,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** Read-only grid: arrow navigation must not depend on editing. */
-function setup() {
+function setup(props: Record<string, unknown> = {}) {
   const source = new ResultSource("q", cols, { rows: rows.map((r) => [...r]), done: true, truncated: false });
-  const view = render(ResultGrid, { source });
+  const view = render(ResultGrid, { source, ...props });
   const viewport = () => view.container.querySelector<HTMLElement>(".viewport")!;
   const selected = () =>
     [...view.container.querySelectorAll<HTMLElement>(".cell.selected")].map(
@@ -85,10 +85,48 @@ describe("ResultGrid arrow keys (S11)", () => {
     expect(g.selected()).toEqual(["1:1"]);
   });
 
-  it("with nothing selected an arrow selects the first cell", async () => {
+  it("a new result starts with its first cell selected, so arrows move from there", async () => {
     const g = setup();
     await tick();
-    await g.press("ArrowDown");
     expect(g.selected()).toEqual(["0:0"]);
+    await g.press("ArrowDown");
+    expect(g.selected()).toEqual(["1:0"]);
+  });
+
+  it("autofocus takes the keyboard without a click", async () => {
+    const g = setup({ autofocus: true });
+    await tick();
+    const vp = g.container.querySelector<HTMLElement>(".viewport")!;
+    expect(document.activeElement).toBe(vp);
+    await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await tick();
+    expect(g.selected()).toEqual(["1:0"]);
+  });
+
+  it("autofocus does not take focus from a text field or an open dialog", async () => {
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    field.focus();
+    setup({ autofocus: true });
+    await tick();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const button = document.createElement("button");
+    dialog.appendChild(button);
+    document.body.appendChild(dialog);
+    button.focus();
+    setup({ autofocus: true });
+    await tick();
+    expect(document.activeElement).toBe(button);
+    dialog.remove();
+  });
+
+  it("without autofocus the focus stays where it was", async () => {
+    const g = setup();
+    await tick();
+    expect(document.activeElement).not.toBe(g.container.querySelector(".viewport"));
   });
 });

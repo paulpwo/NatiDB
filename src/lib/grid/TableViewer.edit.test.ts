@@ -301,3 +301,20 @@ describe("table viewer inline editing (S11)", () => {
     expect((screen.getByRole("button", { name: "Add row" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("TableViewer keyboard focus", () => {
+  it("opening the table hands the keyboard to the grid on its first row", async () => {
+    const { workspace } = await import("../state/workspace.svelte");
+    workspace.activeId = "t1";
+    try {
+      const { container } = render(TableViewer, { props: { tab } });
+      await waitFor(() => expect(document.activeElement).toBe(container.querySelector(".viewport")));
+      const selectedRows = () => [...container.querySelectorAll(".cell.selected")].map((e) => e.closest<HTMLElement>("[data-r]")!.dataset.r);
+      expect(selectedRows()).toEqual(["0"]);
+      await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(selectedRows()).toEqual(["1"]);
+    } finally {
+      workspace.activeId = null;
+    }
+  });
+});

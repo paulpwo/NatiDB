@@ -376,6 +376,10 @@
   });
   const visible = $derived(workspace.activeId === tab.id && docVisible);
   $effect(() => auto.setActive(visible));
+  // Showing the tab again hands the keyboard back to its grid (arrows work without a click).
+  $effect(() => {
+    if (visible) untrack(() => grid?.focus());
+  });
   const setAuto = (s: number) => {
     autoSeconds = s;
     auto.setInterval(s);
@@ -459,6 +463,7 @@
                 {editing}
                 {engine}
                 rowOffset={source.offset}
+                autofocus={visible}
                 onSelection={(n) => (selectedCount = n)}
                 onBlocked={(r) => (blockedHint = r)}
               />

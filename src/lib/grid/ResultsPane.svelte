@@ -1,6 +1,6 @@
 <script lang="ts">
   /* Result tabs (Rows / Affected / Error), the grid and the results toolbar with its status line. */
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { toAppError } from "../api/invoke";
   import { describeTable } from "../api/meta";
   import { applyTableEdits, previewTableEdits } from "../api/query";
@@ -216,9 +216,28 @@
         : null,
   );
 
+  /*
+   * A result the user ran takes the keyboard (arrows move through the rows without a click). An
+   * auto-refresh only gives it back to a grid that had it: it never pulls focus from the editor.
+   */
+  let quietRun = false;
+  function takesFocus(): boolean {
+    if (!visible) return false;
+    const at = document.activeElement;
+    return !quietRun || !at || at === document.body;
+  }
+
   // Auto-refresh re-runs the last script; it waits while a run is in flight and while the tab is hidden.
   const auto = new AutoRefresh({
-    run: () => runner.rerun(),
+    run: async () => {
+      quietRun = true;
+      try {
+        await runner.rerun();
+        await tick();
+      } finally {
+        quietRun = false;
+      }
+    },
     canRun: () =>
       !runner.running && !saving && pendingCount === 0 && !grid?.isEditing() && !!runner.lastRun && isReadQuery(runner.lastRun.sql),
   });
@@ -337,6 +356,7 @@
                 bind:recordMode
           bind:this={grid}
           source={active.source}
+          autofocus={takesFocus()}
           {editing}
           {engine}
           onBlocked={(r) => (blockedHint = r)}

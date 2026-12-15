@@ -47,6 +47,8 @@
     onSelection?: (rows: number) => void;
     /** Show the current row as a form (RecordView) instead of the grid; the toolbar toggles it. */
     recordMode?: boolean;
+    /** Take the keyboard on mount (a result the user just opened or ran), unless they are typing elsewhere. */
+    autofocus?: boolean;
   }
   let {
     source,
@@ -58,6 +60,7 @@
     engine,
     onSelection,
     recordMode = $bindable(false),
+    autofocus = false,
   }: Props = $props();
 
   // Row height follows the density setting; the pool and positions are recomputed live.
@@ -140,6 +143,9 @@
   });
 
   onMount(() => {
+    // A result starts on its first cell, so the arrow keys move from there without a click.
+    if (!selection && source.count > 0 && source.columns.length > 0) selection = { r1: 0, c1: 0, r2: 0, c2: 0 };
+    if (autofocus) focus();
     viewportHeight = viewport.clientHeight;
     const ro = new ResizeObserver(() => (viewportHeight = viewport.clientHeight));
     ro.observe(viewport);
@@ -383,6 +389,20 @@
   /** Starts editing the selected cell (the first one of the selection). */
   export function editSelected(): void {
     if (sel) startEdit(sel.r1, sel.c1);
+  }
+
+  /**
+   * Gives the grid the keyboard. Never takes it from a text field (filter, cell editor) or an
+   * open dialog: only from places where arrow keys have nothing else to do.
+   */
+  export function focus(): void {
+    if (!viewport || recordMode) return;
+    const at = document.activeElement as HTMLElement | null;
+    if (at && at !== document.body) {
+      if (at.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return;
+      if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT") return;
+    }
+    viewport.focus({ preventScroll: true });
   }
 
   export function scrollToTop(): void {
