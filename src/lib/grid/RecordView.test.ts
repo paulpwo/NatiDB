@@ -72,6 +72,29 @@ describe("RecordView (S3)", () => {
     expect((g.getByRole("button", { name: "Previous row" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("left and right arrows go to the previous and next record (S11)", async () => {
+    const g = setup();
+    await tick();
+    const root = g.container.querySelector<HTMLElement>(".record")!;
+    await fireEvent.keyDown(root, { key: "ArrowRight" });
+    expect(g.pos()).toBe("Row 2 of 3");
+    await fireEvent.keyDown(root, { key: "ArrowRight" });
+    expect(g.pos()).toBe("Row 3 of 3");
+    await fireEvent.keyDown(root, { key: "ArrowRight" });
+    expect(g.pos()).toBe("Row 3 of 3");
+    await fireEvent.keyDown(root, { key: "ArrowLeft" });
+    expect(g.pos()).toBe("Row 2 of 3");
+    // Inside a field the arrows move the text cursor, not the record.
+    await fireEvent.keyDown(g.field("id"), { key: "ArrowLeft" });
+    expect(g.pos()).toBe("Row 2 of 3");
+  });
+
+  it("takes the keyboard focus when it opens, so the arrows work at once", async () => {
+    const g = setup();
+    await tick();
+    expect(document.activeElement).toBe(g.container.querySelector(".record"));
+  });
+
   it("uses a textarea for multi-line text", async () => {
     const g = setup(true, 2);
     await tick();

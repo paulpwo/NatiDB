@@ -23,6 +23,7 @@ A fast, low-memory database client with a native Rust core and a light web UI. T
 - **Code colors**: tables, columns, aliases and schemas get their own colors, not just keywords. Pick "Graphite" (dark gray, classic SQL IDE look) or "Paper" in Settings > Editor > Code colors, or let the code follow the app theme.
 - **Lazy table paging and a virtualized grid:** opening a table loads the first page only and fetches more as you scroll, so a 150k-row result keeps the DOM at a few dozen rows.
 - **Inline edits with a reviewed SQL preview:** double-click a cell, change it, and confirm the generated statement before anything is saved.
+- **Keyboard navigation:** arrow keys move the selected cell like a spreadsheet (Shift+arrow extends the selection); in the record (form) view, left/right go to the previous/next record. A grid that cannot be edited says why in a highlighted read-only badge.
 - **Read-only connections, enforced** by the engine layer rather than by the UI.
 - **Query history** per connection.
 - **7 built-in themes**, including the modern "Nebula" (night blue with the logo's lavender accent), plus your own JSON themes.

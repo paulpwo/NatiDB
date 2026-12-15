@@ -256,6 +256,42 @@ describe("table viewer inline editing (S11)", () => {
     expect(container.querySelector("input.editor")).toBeNull();
   });
 
+  it("a restored tab whose first table-details read fails becomes editable on its own (S10)", async () => {
+    vi.mocked(describeTable).mockRejectedValueOnce(new Error("pool timed out"));
+    const { container } = render(TableViewer, { tab });
+    await addRowEnabled();
+    expect(container.querySelector(".ro")).toBeNull();
+    await edited(container);
+    expect(await screen.findByText("1 pending change")).toBeTruthy();
+  });
+
+  it("while table details keep failing it shows a visible read-only badge with the error and a Retry button (S10)", async () => {
+    vi.mocked(describeTable)
+      .mockRejectedValueOnce(new Error("pool timed out"))
+      .mockRejectedValueOnce(new Error("pool timed out"));
+    const { container } = render(TableViewer, { tab });
+    await waitFor(() => expect(container.querySelector(".ro")?.textContent).toMatch(/table details are not available/));
+    // The badge is visible (lock + warning style) and carries the backend error in its tooltip.
+    const ro = container.querySelector<HTMLElement>(".ro")!;
+    expect(ro.title).toContain("pool timed out");
+    await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await addRowEnabled();
+    expect(container.querySelector(".ro")).toBeNull();
+    await edited(container);
+    expect(await screen.findByText("1 pending change")).toBeTruthy();
+  });
+
+  it("a refresh after a failed table-details read retries it (S10)", async () => {
+    vi.mocked(describeTable)
+      .mockRejectedValueOnce(new Error("pool timed out"))
+      .mockRejectedValueOnce(new Error("pool timed out"));
+    const { container } = render(TableViewer, { tab });
+    await waitFor(() => expect(container.querySelector(".ro")).not.toBeNull());
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await addRowEnabled();
+    expect(container.querySelector(".ro")).toBeNull();
+  });
+
   it("is read-only with a hint on read-only connections", async () => {
     conn.readOnly = true;
     const { container } = render(TableViewer, { tab });

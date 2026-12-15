@@ -300,7 +300,7 @@
     const out: StatusNote[] = [];
     if (source?.truncated) out.push({ text: "truncated values", title: "Values over 64 KiB are cut", warn: true });
     if (source?.error) out.push({ text: source.error, warn: true });
-    if (editHint) out.push({ text: editHint, title: "Why this result cannot be edited" });
+    if (editHint) out.push({ text: editHint, title: "Why this result cannot be edited", warn: true });
     if (blockedHint) out.push({ text: blockedHint });
     return out;
   });

@@ -280,6 +280,58 @@
     pend?.setNewCell(i, c, v === "" ? undefined : v);
   }
 
+  // ---- keyboard navigation (like a spreadsheet) ----
+
+  const ARROWS: Record<string, [number, number]> = {
+    ArrowUp: [-1, 0],
+    ArrowDown: [1, 0],
+    ArrowLeft: [0, -1],
+    ArrowRight: [0, 1],
+  };
+
+  /*
+   * Arrows move the selected cell, keeping its column on up/down and its row on left/right;
+   * Shift+arrow grows the selection from where it started. With nothing selected, the first
+   * cell is selected. Moving past the last loaded row is stopped; scrolling there loads more.
+   */
+  function moveSelection(dr: number, dc: number, extend: boolean) {
+    if (source.count === 0 || source.columns.length === 0) return;
+    if (!selection) {
+      selection = { r1: 0, c1: 0, r2: 0, c2: 0 };
+      return revealCell(0, 0);
+    }
+    const clampR = (r: number) => Math.max(0, Math.min(source.count - 1, r));
+    const clampC = (c: number) => Math.max(0, Math.min(source.columns.length - 1, c));
+    if (extend) {
+      const r = clampR(selection.r2 + dr);
+      const c = clampC(selection.c2 + dc);
+      selection = { ...selection, r2: r, c2: c };
+      return revealCell(r, c);
+    }
+    const r = clampR(selection.r1 + dr);
+    const c = clampC(selection.c1 + dc);
+    selection = { r1: r, c1: c, r2: r, c2: c };
+    revealCell(r, c);
+  }
+
+  /** Scrolls the viewport just enough to show cell (r, c) below the sticky header. */
+  function revealCell(r: number, c: number) {
+    if (!viewport) return;
+    const body = viewport.querySelector<HTMLElement>(".body");
+    const sticky = ROW_HEIGHT + (viewport.querySelector<HTMLElement>(".newrows")?.offsetHeight ?? 0);
+    const top = (body?.offsetTop ?? ROW_HEIGHT) + r * ROW_HEIGHT;
+    const height = viewport.clientHeight;
+    if (top - sticky < viewport.scrollTop) viewport.scrollTop = Math.max(0, top - sticky);
+    else if (top + ROW_HEIGHT > viewport.scrollTop + height) viewport.scrollTop = top + ROW_HEIGHT - height;
+    scrollTop = viewport.scrollTop;
+    const left = NUM_WIDTH + widths.slice(0, c).reduce((a, b) => a + b, 0);
+    const width = widths[c] ?? 0;
+    const visible = viewport.clientWidth;
+    if (!visible) return;
+    if (left - NUM_WIDTH < viewport.scrollLeft) viewport.scrollLeft = Math.max(0, left - NUM_WIDTH);
+    else if (left + width > viewport.scrollLeft + visible) viewport.scrollLeft = left + width - visible;
+  }
+
   function key(e: KeyboardEvent) {
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
@@ -290,6 +342,10 @@
     } else if (mod && k === "a") {
       e.preventDefault();
       selection = { r1: 0, c1: 0, r2: Math.max(0, source.count - 1), c2: Math.max(0, source.columns.length - 1) };
+    } else if (e.key in ARROWS && !mod && !e.altKey) {
+      e.preventDefault();
+      const [dr, dc] = ARROWS[e.key];
+      moveSelection(dr, dc, e.shiftKey);
     } else if (!editing) {
       return;
     } else if (mod && k === "s") {

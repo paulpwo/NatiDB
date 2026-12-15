@@ -47,6 +47,9 @@
   const deleted = $derived((void tick, !!pend?.isDeleted(row)));
   const atEnd = $derived(row >= source.count - 1 && source.done);
 
+  // Focus the form when it opens (the toggle button had it), so the arrow keys work right away.
+  const focusOnOpen = (node: HTMLElement) => node.focus({ preventScroll: true });
+
   function go(delta: number) {
     const next = row + delta;
     if (next < 0 || next >= source.count) return;
@@ -69,10 +72,11 @@
       }
       return;
     }
-    if (e.key === "ArrowDown" || e.key === "PageDown") {
+    // Right/down: next record; left/up: previous one (fields keep their own arrows while focused).
+    if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown") {
       e.preventDefault();
       go(1);
-    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp") {
       e.preventDefault();
       go(-1);
     } else if (mod && e.key.toLowerCase() === "s" && editing) {
@@ -111,7 +115,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="record" role="form" aria-label="Record view" tabindex="0" onkeydown={key}>
+<div class="record" role="form" aria-label="Record view" tabindex="0" onkeydown={key} use:focusOnOpen>
   <div class="nav">
     <button type="button" class="step" aria-label="Previous row" disabled={row <= 0} onclick={() => go(-1)}>
       <ChevronLeft size={15} />

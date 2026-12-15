@@ -6,6 +6,7 @@
    * auto-refresh, save/cancel, row actions, first/previous/next/last page, fetch all, fetch size,
    * row count and the status line.
    */
+  import { Lock } from "lucide-svelte";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { toAppError } from "../api/invoke";
   import { describeTable } from "../api/meta";
@@ -79,6 +80,10 @@
   // Inline editing: table details decide whether the rows can be told apart.
   let info = $state.raw<TableInfo | null>(null);
   let infoLoaded = $state(false);
+  /** Why reading the table details failed (they are retried; until then the grid is read-only). */
+  let infoError = $state<string | null>(null);
+  let infoRetry: ReturnType<typeof setTimeout> | undefined;
+  let destroyed = false;
   let pending = $state.raw<PendingEdits | null>(null);
   let pendingCount = $state(0);
   let editHint = $state<string | null>(null);
@@ -104,17 +109,32 @@
     pendingCount = 0;
   }
 
-  async function loadInfo() {
+  /*
+   * Reads the table details that decide whether rows can be edited. On a restored tab this runs
+   * while every other restored tab is connecting too, and a failure there used to leave the tab
+   * read-only until it was reopened: now it retries on its own (twice), on every reload, and from
+   * the Retry button next to the read-only badge.
+   */
+  async function loadInfo(attempt = 0) {
+    clearTimeout(infoRetry);
     try {
       if (tab.object && tab.connectionId) {
         const session = await sessions.ensureSession(tab.connectionId);
         info = await describeTable(session.sessionId, tab.object);
       }
-    } catch {
+      infoError = null;
+    } catch (e) {
       info = null;
+      infoError = toAppError(e).message;
+      if (attempt < 2 && !destroyed) infoRetry = setTimeout(() => void loadInfo(attempt + 1), 1500 * (attempt + 1));
     }
     infoLoaded = true;
     refreshEditing();
+  }
+
+  /** A reload proves the session works: retry table details that failed earlier. */
+  async function retryInfoIfFailed() {
+    if (infoError !== null) await loadInfo();
   }
 
   /** Records how long a request took, from its start to the rows being on screen. */
@@ -156,6 +176,7 @@
       source = next;
       selectedCount = 0;
       refreshEditing();
+      void retryInfoIfFailed();
       await stamp(started, next.elapsedMs);
     } catch (e) {
       if (mine === loadSeq) loadError = toAppError(e).message;
@@ -178,6 +199,7 @@
       await source.reload(source.count);
       total = null;
       refreshEditing();
+      void retryInfoIfFailed();
       await stamp(started, source.elapsedMs);
     } catch (e) {
       loadError = toAppError(e).message;
@@ -369,6 +391,8 @@
     void reload();
   });
   onDestroy(() => {
+    destroyed = true;
+    clearTimeout(infoRetry);
     auto.dispose();
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
   });
@@ -403,7 +427,15 @@
         <button type="submit" class="apply" disabled={loading}>Apply</button>
       </form>
       {#if filterError}<span class="ferr" role="alert">{filterError}</span>{/if}
-      {#if editHint && !pending}<span class="hint">{editHint}</span>{/if}
+      {#if editHint && !pending}
+        <span class="ro" role="status" title={infoError ? `${editHint}\n${infoError}` : editHint}>
+          <Lock size={12} />
+          <span class="ro-text">{editHint}</span>
+          {#if infoError}
+            <button type="button" class="ro-retry" onclick={() => void loadInfo()}>Retry</button>
+          {/if}
+        </span>
+      {/if}
       {#if blockedHint}<span class="hint" role="status">{blockedHint}</span>{/if}
     {/if}
   </header>
@@ -554,6 +586,37 @@
   .hint {
     color: var(--fg-muted);
     font-size: 12px;
+  }
+  /* Read-only badge: it has to be seen, so it uses the warning color, not muted text. */
+  .ro {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    max-width: 45%;
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--warning) 60%, transparent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    color: var(--warning);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ro-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ro-retry {
+    flex: none;
+    padding: 0 6px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    color: inherit;
+    font-size: 11px;
+  }
+  .ro-retry:hover {
+    background: color-mix(in srgb, var(--warning) 22%, transparent);
   }
   .body {
     flex: 1;
