@@ -25,8 +25,8 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
 - T4 S4+S6 tab origin label and DDL highlighting — route: inline — done (92a593f)
 - T6 S8 sidebar folders: create, rename, color — route: delegated (parallel units) — done (463548c)
 - T7 S9 Cmd/Ctrl +/- font zoom — route: inline — done (92a593f)
-- T8 S10 retry table details on restored tabs + visible read-only badge — route: inline — done (see L11)
-- T9 S11 arrow-key navigation in grid and record view — route: inline — done (see L11)
+- T8 S10 retry table details on restored tabs + visible read-only badge — route: inline — done (8e56bb9)
+- T9 S11 arrow-key navigation in grid and record view — route: inline — done (8e56bb9)
 - T5 S7 version bump, merge, tag, release, cargo clean — route: inline — done (5a84d8f, v0.3.0 published)
 
 ## Log
@@ -48,3 +48,4 @@ Branch: `feat/grid-editing-ux`. Delivery strategy: ask-on-risk (user asked to pu
 - L10 (2026-12-15) User report verbatim: "Ok, sí, tenías razón. Entonces hay un problema porque esa tabla la tenía yo abierta ayer. Cuando cerré la aplicación para reinstalar la versión nueva y la volví a abrir, entonces abrió con la vista que yo tenía abierta ayer, y eso me parece genial porque eso fue lo que yo pedí. Pero cuando reabrió la tabla que yo tenía abierta ayer, tanto en los scripts como en base de datos, tablas completas, esa tabla la abrió en modo solo lectura. No me había dado cuenta. Es que eso casi ni se ve. Además de eso, me tocó cerrarla y volverla a abrir desde la sidebar, y ahí sí me dejó editar. Los scripts funcionan perfecto, la edición desde los cells funciona perfecto. Ahora solo necesito que arregles ese tema de legibilidad y esto que te voy a decir a continuación:   Cuando estoy en modo tabla o cuando estoy en modo formulario, debería de soportar que con las teclas de dirección yo a la derecha o a la izquierda voy al siguiente registro o al anterior. Y cuando estoy en modo tabla, arriba y abajo debería ir, si por ejemplo selecciono una celda y empiezo a bajar con la flecha, debería estar bajando en esa misma celda, como lo hace Excel, ¿entiendes?"
   Analysis: TableViewer read table details once on mount and swallowed any error (info = null → "Read-only: table details are not available.") with no retry; on startup every restored tab connects at once, the page query tolerates a failed describe (table_page.rs uses .ok()) but the viewer did not, so the tab stayed read-only until reopened. The hint was muted 12px text at the far right of the filter bar.
 - L11 (2026-12-15) T8+T9 done inline. RED observed with sources stashed (9 new tests failing), GREEN: pnpm check 0 errors, vitest 805 passed. Risk: none (UI only; describe retry only replaces a null info, never drops pending edits since pending is null while info is missing).
+- L12 (2026-12-15) v0.3.1 released: 8e56bb9 fix + chore(release) 0.3.1, tag v0.3.1, Release workflow and CI green, published as latest; latest.json serves 0.3.1 (17 assets). No cargo build ran (only cargo metadata --locked), so no target/ to clean.
