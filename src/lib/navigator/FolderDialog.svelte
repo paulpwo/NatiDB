@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Button, ColorSwatchPicker, Dialog, Input, Select } from "../ui";
   import { sessions } from "../state/sessions.svelte";
   import { settings } from "../settings/settings.svelte";
@@ -26,16 +27,19 @@
     { value: NEW, label: "New folder…" },
   ]);
 
-  // Reset the form whenever the dialog opens.
+  // Reset the form whenever the dialog opens. Only `open` is tracked: the reset writes state
+  // (epoch, name, color) that would otherwise re-run this effect in a loop and break the form.
   $effect(() => {
     if (!folderDialog.open) return;
-    epoch++;
-    error = "";
-    busy = false;
-    color = null;
-    name = mode === "rename" ? folderDialog.folder : "";
-    if (mode === "color") color = settings.values.navFolders.find((f) => f.name === folderDialog.folder)?.color ?? null;
-    if (mode === "move") target = sessions.connectionById(folderDialog.connectionId)?.folder ?? ROOT;
+    untrack(() => {
+      epoch++;
+      error = "";
+      busy = false;
+      color = null;
+      name = mode === "rename" ? folderDialog.folder : "";
+      if (mode === "color") color = settings.values.navFolders.find((f) => f.name === folderDialog.folder)?.color ?? null;
+      if (mode === "move") target = sessions.connectionById(folderDialog.connectionId)?.folder ?? ROOT;
+    });
   });
 
   async function submit(e?: Event) {
